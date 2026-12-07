@@ -1,0 +1,9 @@
+out/
+enclave/out/
+terraform/.terraform/
+terraform/*.tfstate
+terraform/*.tfstate.*
+terraform/*.tfvars
+*.eif
+*.bin
+*.cbor

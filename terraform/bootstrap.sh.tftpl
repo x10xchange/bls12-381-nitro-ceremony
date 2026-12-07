@@ -1,0 +1,70 @@
+#!/bin/bash
+set -euo pipefail
+
+# Bootstrap Amazon Linux 2023 host for AWS Nitro Enclaves BLS12-381 ceremony.
+
+exec > >(tee /var/log/bls-ceremony-bootstrap.log) 2>&1
+
+# Disable swap on parent host as defense-in-depth.
+swapoff -a || true
+sed -i '/\sswap\s/d' /etc/fstab || true
+
+dnf update -y -q
+dnf install -y -q \
+  aws-nitro-enclaves-cli \
+  aws-nitro-enclaves-cli-devel \
+  docker \
+  git \
+  jq \
+  python3 \
+  python3-pip \
+  tar \
+  unzip
+
+# Configure Nitro Enclaves memory and CPU allocator.
+cat > /etc/nitro_enclaves/allocator.yaml <<EOF
+---
+# Reserved exclusively for the AWS Nitro Enclave (host cannot inspect this RAM).
+memory_mib: ${enclave_memory_mib}
+cpu_count: ${enclave_cpu_count}
+EOF
+
+systemctl enable --now docker
+systemctl enable --now nitro-enclaves-allocator.service
+
+# Allow ssm-user / ec2-user to run docker and nitro-cli cleanly.
+for u in ec2-user ssm-user; do
+  if id "$u" >/dev/null 2>&1; then
+    usermod -aG docker,ne "$u" || true
+  fi
+done
+
+install -d -m 0755 /opt/bls-ceremony /opt/bls-ceremony/work /opt/bls-ceremony/certs
+
+# Fetch and pin the official AWS Nitro Enclaves Root-G1 CA certificate.
+curl -fsSL https://aws-nitro-enclaves.amazonaws.com/AWS_NitroEnclaves_Root-G1.zip -o /tmp/aws-nitro-root.zip
+unzip -oq /tmp/aws-nitro-root.zip -d /opt/bls-ceremony/certs
+rm -f /tmp/aws-nitro-root.zip
+
+EXPECTED_ROOT_FP="641a0321a3e244efe456463195d606317ed7cdcc3c1756e09893f3c68f79bb5b"
+ACTUAL_ROOT_FP="$(openssl x509 -in /opt/bls-ceremony/certs/root.pem -noout -fingerprint -sha256 | cut -d= -f2 | tr -d ':' | tr 'A-F' 'a-f')"
+if [[ "$ACTUAL_ROOT_FP" != "$EXPECTED_ROOT_FP" ]]; then
+  echo "FATAL: AWS Nitro Root-G1 fingerprint mismatch: $ACTUAL_ROOT_FP != $EXPECTED_ROOT_FP" >&2
+  exit 1
+fi
+
+# Install Python venv for independent COSE_Sign1 Nitro attestation verification.
+python3 -m venv /opt/bls-ceremony/venv
+/opt/bls-ceremony/venv/bin/pip install --quiet --upgrade pip
+/opt/bls-ceremony/venv/bin/pip install --quiet cbor2 cryptography
+
+cat > /opt/bls-ceremony/env.sh <<EOF
+export CEREMONY_S3_BUCKET="${artifacts_bucket}"
+export NITRO_ROOT_CA="/opt/bls-ceremony/certs/root.pem"
+export ENCLAVE_MEMORY_MIB="${enclave_memory_mib}"
+export ENCLAVE_CPU_COUNT="${enclave_cpu_count}"
+export CEREMONY_VENV="/opt/bls-ceremony/venv"
+EOF
+chmod 0644 /opt/bls-ceremony/env.sh
+
+echo "BLS12-381 Nitro Enclave ceremony host bootstrap complete."
