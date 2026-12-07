@@ -135,26 +135,31 @@ Transfer the verified `$wrap_work/r1cs.bin` to the ceremony host as `/opt/bls-ce
 
 Filecoin identifies `challenge_19` as the final monomial accumulator. Golem Factory signed the BLAKE2b-512 digest of the complete decompressed file (77,309,411,488 bytes). Its IPFS file CID is `QmaPEHMKooHQLQ85HWbT2Lb9xDjojxadYavL6ggCxZyATY`. [Filecoin ceremony record](https://github.com/filecoin-project/phase2-attestations/blob/6ac8deac2e817f182628d1cd15ff2f525f44fc6b/README.md#phase1) · [Signed digest](https://github.com/arielgabizon/perpetualpowersoftau/tree/b6c79904b0e8d535df6410027bc7ed7daf9f441b/0018_GolemFactory_response) · [Archived file listing](https://web.archive.org/web/20260212000631/https://trusted-setup.filecoin.io/phase1/)
 
-Obtain the complete `challenge_19` from Filecoin or a mirror. Run the production importer on a machine with space for the input, about 9 GiB of scratch, and the serialized SRS. It hashes every byte against the signed digest compiled into the CLI, retains the five table prefixes from that same stream, and checks the points and pairing relations before writing the output.
+The [Phase 1 freeze record](coordinator/filecoin-phase1.json) pins both the source accumulator and the derived gnark SRS. Avail publishes a mirror of the complete `challenge_19` and its SHA-256. [Avail download record](https://github.com/availproject/avail-srs/blob/565fad3ea5ed0bf6579f09f2cd5633fac88c8383/README.md#download)
+
+Run the production importer on a machine with space for the input, about 9 GiB of scratch, and the serialized SRS. It hashes every byte against the signed digest compiled into the CLI, retains the five table prefixes from that same stream, and checks the points and pairing relations before writing the output.
 
 ```bash
 set -euo pipefail
 ./out/ceremony-cli import-filecoin-challenge19 \
   --source /path/to/challenge_19 \
   --out /opt/bls-ceremony/work/phase1_srs.bin
+SRS_SHA256=$(jq -er '.srs_sha256' coordinator/filecoin-phase1.json)
+printf '%s  %s\n' "$SRS_SHA256" /opt/bls-ceremony/work/phase1_srs.bin | sha256sum --check -
 ```
 
-Archive the input provenance and the SHA-256 printed for `phase1_srs.bin`. Independently repeat the import and compare the two output digests. Set `SRS_SHA256` to the agreed value before initialization and transcript replay.
+Independent verifiers can repeat the import with the source and importer revision in the freeze record. Use the pinned SRS digest for Phase 2 initialization and transcript replay.
 
 ### 5. Initialize Phase 2
 
-On the ceremony host, verify the transferred circuit against the same approved freeze record before initialization. Use this digest for all subsequent contributions and transcript replay.
+On the ceremony host, verify the transferred circuit and SRS against the approved freeze records before initialization.
 
 ```bash
 set -euo pipefail
 R1CS_SHA256=$(jq -er '.r1cs_sha256' sp1-r1cs/freeze.json)
+SRS_SHA256=$(jq -er '.srs_sha256' coordinator/filecoin-phase1.json)
 printf '%s  %s\n' "$R1CS_SHA256" /opt/bls-ceremony/work/r1cs.bin | sha256sum --check -
-printf '%s  %s\n' "${SRS_SHA256:?set to independently reproduced SRS digest}" /opt/bls-ceremony/work/phase1_srs.bin | sha256sum --check -
+printf '%s  %s\n' "$SRS_SHA256" /opt/bls-ceremony/work/phase1_srs.bin | sha256sum --check -
 ./out/ceremony-cli init-phase2 \
   --r1cs /opt/bls-ceremony/work/r1cs.bin \
   --srs /opt/bls-ceremony/work/phase1_srs.bin \
