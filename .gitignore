@@ -7,3 +7,5 @@ terraform/*.tfvars
 *.eif
 *.bin
 *.cbor
+__pycache__/
+*.pyc
