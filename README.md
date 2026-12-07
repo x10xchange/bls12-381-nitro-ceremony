@@ -11,13 +11,8 @@ Reproducible, hardware-attested AWS Nitro Enclave infrastructure and coordinator
        [ init-phase2 ]  (r1cs.bin + phase1_srs.bin -> phase2_0000.bin + phase2_evals.bin)
                   │
                   ▼
-     ┌──────────────────────────────────────────────────────────────┐
-     │ Sequential 1-of-N Phase 2 Chain (every step verified):       │
-     │  1. AWS Nitro Enclave (Region A, reproducible PCR0, /dev/nsm)│
-     │  2. Air-gapped local Linux live-USB (team member 1)          │
-     │  3. AWS Nitro Enclave (Region B, reproducible PCR0, /dev/nsm)│
-     │  4. Independent external contributor(s) (`contribute-local`) │
-     └──────────────────────────────────────────────────────────────┘
+       Eight sequential, one-shot Nitro enclaves running the same EIF.
+       Each verifies the preceding attestations against its own PCR0.
                   │
                   ▼
        [ seal-phase2 ]  (pre-committed drand / future ETH block hash beacon)
@@ -27,7 +22,7 @@ Reproducible, hardware-attested AWS Nitro Enclave infrastructure and coordinator
 ```
 
 Key design properties:
-- **Zero private-repo dependency in the enclave**: [`enclave/`](enclave/) depends only on public `consensys/gnark v0.16.5`, `consensys/gnark-crypto`, `hf/nsm`, and `mdlayher/vsock`. Anyone can rebuild the Docker image and `.eif` from public source and verify the exact **`PCR0`** measurement.
+- **Zero private-repo dependency in the enclave**: [`enclave/`](enclave/) depends only on public `consensys/gnark v0.16.5`, `consensys/gnark-crypto`, `hf/nsm`, `hf/nitrite`, and `mdlayher/vsock`. Anyone can rebuild the Docker image and `.eif` from public source and verify the exact **`PCR0`** measurement.
 - **No dev fallback compiled into production EIF**: `backend_dev.go` is strictly behind `//go:build devmode`. Production EIF binaries only compile `backend_nitro.go` (fail-closed `/dev/nsm` + `AF_VSOCK`).
 - **Defense-in-depth hardware entropy**: Inside the enclave, `entropy.go` installs a SHA-512 ratcheting extractor into `crypto/rand.Reader` (used by `gnark-crypto`'s `fr.Element.SetRandom()`) mixing **AWS Nitro Security Module (`/dev/nsm` `GetRandom`)** + **Linux OS CSPRNG** + **caller-supplied entropy**.
 - **O(1) extra memory streaming**: Multi-GB $2^{24}$ Phase-1/Phase-2 files stream directly over buffered `AF_VSOCK` (4 MiB buffers) without double-buffering in RAM. `output_sha256` is computed via a streaming `WriteTo(sha256)` pass before signing the Nitro attestation.
@@ -79,29 +74,9 @@ source /opt/bls-ceremony/env.sh
 nitro-cli --version
 ```
 
-### 2. Build the Reproducible Enclave EIF & Coordinator CLI
+### 2. Build the coordinator CLI
 
-The [candidate build record](enclave/image-build.json) identifies the source revision, builder packages, executable digest and PCR0/1/2. Two clean Amazon Linux builders in separate availability zones reproduced these measurements. The EIF also includes build-specific metadata, so each build has its own file digest. Hardware attestation and one-shot teardown still require a Nitro rehearsal.
-
-Start in a checkout of the reviewed ceremony release. Copy the expected measurements from that release before switching to the image source revision. Use the reference record from the release reviewer for verification on a contribution host.
-
-```bash
-set -euo pipefail
-repo=$(git rev-parse --show-toplevel)
-record="$repo/enclave/image-build.json"
-# Keep the reference outside the image build outputs.
-cp "$record" /opt/bls-ceremony/work/image-reference.json
-reference=/opt/bls-ceremony/work/image-reference.json
-src=$(jq -er '.source_revision' "$reference")
-git worktree add --detach /opt/bls-ceremony/image-source "$src"
-cd /opt/bls-ceremony/image-source
-./enclave/build-eif.sh
-printf '%s  %s\n' "$(jq -er '.binary_sha256' "$reference")" enclave/out/enclave-contributor.amd64 | sha256sum --check -
-jq -e --slurpfile ref "$reference" '.Measurements == $ref[0].Measurements' enclave/out/eif-measurements.json
-cd "$repo"
-```
-
-The build script uses committed source from its checkout. It starts a fresh digest-pinned BuildKit builder, exports and loads a timestamp-normalized image archive, and checks the Nitro CLI and boot files before packaging the EIF. The builder needs Docker access, Git, and enough temporary space for the build. Use `--docker-only` to check the executable on a machine without Nitro tooling.
+Use the reviewed ceremony checkout for these steps. The eight-enclave image is built after the genesis digest is available in step 5. The older [image record](enclave/image-build.json) identifies the single-step rehearsal image and cannot authorize this chain.
 
 ```bash
 # Build pure-Go coordinator CLI (inside pinned Go 1.26 container or native Go 1.26)
@@ -176,37 +151,37 @@ printf '%s  %s\n' "$SRS_SHA256" /opt/bls-ceremony/work/phase1_srs.bin | sha256su
   --out-evals /opt/bls-ceremony/work/phase2_evals.bin
 ```
 
-### 6. Execute Sequential Contributions (Nitro Enclaves + Air-Gapped Local + External)
+### 6. Build one image and run eight Nitro contributions
 
-**AWS Nitro Enclave step (repeat in a second AWS region for hardware/region diversity):**
-
-For a production contribution, the release reviewer must approve the reference measurements used for the hardware rehearsal. The candidate build record alone records reproducibility.
+Independently reproduce the genesis and circuit digests. Create one public policy for this ceremony, distribute the identical policy to both builders, and retain it with the transcript. Generate a new ceremony ID for every run, including rehearsals. The approved genesis record below is the result of comparing the two independent initializations.
 
 ```bash
-./scripts/run-nitro-step.sh \
-  --eif /opt/bls-ceremony/image-source/enclave/out/ceremony-enclave.eif \
-  --measurements /opt/bls-ceremony/work/image-reference.json \
-  --ceremony-cli out/ceremony-cli \
-  --phase phase2 \
-  --in /opt/bls-ceremony/work/phase2_0000.bin \
-  --out /opt/bls-ceremony/work/phase2_0001.bin \
-  --attestation /opt/bls-ceremony/work/attestation_0001.cbor \
-  --receipt /opt/bls-ceremony/work/receipt_0001.json \
-  --r1cs-sha256 "$R1CS_SHA256" \
-  --label "aws-nitro-us-east-1"
+work=/opt/bls-ceremony/work
+export CEREMONY_POLICY="$work/ceremony-policy.json"
+jq --arg id "$(openssl rand -hex 32)" \
+  '{ceremony_id:$id, genesis_sha256:.outputs["phase2_0000.bin"].sha256, r1cs_sha256:.inputs_sha256["r1cs.bin"]}' \
+  "$work/genesis.json" > "$CEREMONY_POLICY"
 ```
 
-**Air-gapped live-USB / external contributor step:**
+On both builders, check out the same reviewed commit, set `CEREMONY_POLICY` to the agreed file, and run `./enclave/build-eif.sh`. Compare the binary and PCR0/1/2, then record the approved measurements in `$work/image-reference.json`. The policy is embedded in the binary. The expected PCR0 comes from locked register zero of the local NSM inside each enclave and from the independent build record on the verifier.
+
+Each step launches a fresh one-shot enclave from this EIF. Step 1 hashes the incoming state and requires the approved genesis. Steps 2–8 verify all earlier AWS-signed documents, including the ceremony ID, step numbers, state digests, predecessor document hashes, and distinct module IDs. The host supplies the archived documents and the previous state. The enclave checks that the received bytes match the authenticated tip before drawing its contribution secret.
 
 ```bash
-./ceremony-cli contribute-local \
-  --phase phase2 \
-  --in phase2_0001.bin \
-  --out phase2_0002.bin \
-  --receipt receipt_0002.json \
-  --r1cs-sha256 "$R1CS_SHA256" \
-  --label "contributor-2-airgapped"
+set -euo pipefail
+for step in {1..8}; do
+  prev=$(printf '%04d' "$((step-1))")
+  next=$(printf '%04d' "$step")
+  ./scripts/run-nitro-step.sh \
+    --eif enclave/out/ceremony-enclave.eif --measurements "$work/image-reference.json" \
+    --ceremony-cli out/ceremony-cli --step "$step" --ceremony-policy "$CEREMONY_POLICY" \
+    --attestations-dir "$work" --in "$work/phase2_$prev.bin" --out "$work/phase2_$next.bin" \
+    --attestation "$work/attestation_$next.cbor" --receipt "$work/receipt_$next.json" \
+    --r1cs-sha256 "$R1CS_SHA256"
+done
 ```
+
+Distinct signed module IDs establish eight enclave launches. The policy permits the same AWS account, operator, and parent machine for multiple launches. All eight rely on the same measured program and AWS Nitro. A coordinator can start competing branches from an earlier valid state. Publish the selected tip and ordered transcript before the beacon.
 
 ### 7. Verify Full Chain & Seal with Pre-Committed Public Beacon
 
@@ -215,7 +190,7 @@ After the last contribution, write the ordered SHA-256 list from genesis through
 ```bash
 (
   cd /opt/bls-ceremony/work || exit 1
-  sha256sum phase2_0000.bin phase2_0001.bin phase2_0002.bin > phase2.sha256 &&
+  sha256sum phase2_{0000..0008}.bin > phase2.sha256 &&
     sha256sum phase2.sha256
 )
 ```
@@ -223,13 +198,12 @@ After the last contribution, write the ordered SHA-256 list from genesis through
 Before the beacon is known, publish the list and its digest together with the chosen future Ethereum block or drand round. Contributors should confirm their input and output digests against that list. After the beacon is published, verify its source and record its raw value as hex (`BEACON_HEX`). From the ceremony repository, verify the transitions and seal the candidate keys:
 
 ```bash
-./out/ceremony-cli verify-chain --phase phase2 \
-  /opt/bls-ceremony/work/phase2_0000.bin \
-  /opt/bls-ceremony/work/phase2_0001.bin \
-  /opt/bls-ceremony/work/phase2_0002.bin
+nitro_args=(--ceremony-policy "$CEREMONY_POLICY" --attestations-dir "$work"
+            --pcr0 "$(jq -er '.Measurements.PCR0' "$work/image-reference.json")")
+./out/ceremony-cli verify-chain --phase phase2 "$work"/phase2_{0000..0008}.bin
 
-./out/ceremony-cli seal-phase2 \
-  --phase2 /opt/bls-ceremony/work/phase2_0002.bin \
+./out/ceremony-cli seal-phase2 "${nitro_args[@]}" \
+  --phase2 "$work/phase2_0008.bin" \
   --srs /opt/bls-ceremony/work/phase1_srs.bin \
   --evals /opt/bls-ceremony/work/phase2_evals.bin \
   --beacon-hex "$BEACON_HEX" \
@@ -245,12 +219,13 @@ Before the beacon is known, publish the list and its digest together with the ch
    ```bash
    CEREMONY_CLI="$PWD/out/ceremony-cli"
    cd /opt/bls-ceremony/work
-   "$CEREMONY_CLI" verify-transcript \
+   "$CEREMONY_CLI" verify-transcript --ceremony-policy ceremony-policy.json --attestations-dir . \
+     --pcr0 "$(jq -er '.Measurements.PCR0' image-reference.json)" \
      --r1cs-sha256 "$R1CS_SHA256" --srs-sha256 "$SRS_SHA256" \
      --states-sha256 "$STATES_SHA256" --beacon-hex "$BEACON_HEX"
    ```
 
-   The default inputs are `r1cs.bin`, `phase1_srs.bin`, `phase2_evals.bin`, `phase2.sha256` and `final-keys/{pk,vk}.bin`. The command checks the SRS, regenerates the initial state and evaluations, verifies the ordered contributions, and seals with the supplied beacon. Success requires both released files to match the regenerated SHA-256 digests. Record both digests. Verify contributor identities, Nitro attestations and beacon evidence separately against the same archived state hashes.
+   The default inputs are `r1cs.bin`, `phase1_srs.bin`, `phase2_evals.bin`, `phase2.sha256` and `final-keys/{pk,vk}.bin`. The command checks the SRS, regenerates the initial state and evaluations, verifies the ordered contributions, and seals with the supplied beacon. Success requires both released files to match the regenerated SHA-256 digests. Record both digests. The verifier authenticates all eight Nitro documents and checks every signed state digest against the published list. Verify the beacon separately.
 2. From the settlement-service checkout used for the release, cross-check the sealed Solidity contract against `vk.bin`. The source unit is the contract's deployment path relative to `zkp/contracts`, even when reading the file directly from the ceremony output directory.
    ```bash
    keys=/opt/bls-ceremony/work/final-keys

@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/consensys/gnark-crypto/ecc"
@@ -137,6 +138,21 @@ func TestBellmanPhase1ImportAndFullPhase2Pipeline(t *testing.T) {
 		t.Fatalf("seal-phase2: %v", err)
 	}
 
+	t.Run("SealRejectsLocalContributions", func(t *testing.T) {
+		dir := filepath.Join("..", "enclave", "testdata", "nitro-eight")
+		pcr, err := os.ReadFile(filepath.Join(dir, "pcr0.txt"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		target := filepath.Join(t.TempDir(), "keys")
+		err = cmdSealPhase2([]string{"--phase2", p2Step2, "--srs", srsPath, "--evals", evalsPath, "--beacon-hex", testBeacon, "--out-dir", target, "--ceremony-policy", filepath.Join(dir, "policy.json"), "--attestations-dir", dir, "--pcr0", strings.TrimSpace(string(pcr))})
+		if err == nil || !strings.Contains(err.Error(), "eighth attested state") {
+			t.Fatalf("expected rejection of unattested state, got %v", err)
+		}
+		if _, err = os.Stat(target); !os.IsNotExist(err) {
+			t.Fatalf("unexpected output: %v", err)
+		}
+	})
 	t.Run("VerifyTranscript", func(t *testing.T) {
 		testTranscriptReplay(t, r1csPath, srsPath, evalsPath, outDir, []string{p2Step0, p2Step1, p2Step2})
 	})

@@ -1,0 +1,1 @@
+These AWS-signed public attestations come from eight sequential non-debug enclave launches on one disposable EC2 host. The image was built from 5897fd4 with the enclosed small-circuit rehearsal policy. Certificate paths are checked at each authenticated issuance time. The regression suite pins the observed PCR0 independently of the documents it verifies.

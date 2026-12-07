@@ -452,11 +452,26 @@ func runEnclaveContribution(p enclaveContribParams) (*ContributionReceipt, error
 		if last.InputSHA256 != inputSHA || last.OutputSHA256 != outputSHA || !bytes.Equal(last.Nonce, nonce) {
 			return nil, fmt.Errorf("signed contribution differs from transferred state or request nonce")
 		}
+		// The receipt mirrors the verified, canonical signed claims.
+		claims, err := json.Marshal(last.AttestationUserData)
+		if err != nil {
+			return nil, err
+		}
+		resp.UserDataB64 = base64.StdEncoding.EncodeToString(claims)
 		if err := checkFileDigest(p.inPath, inputSHA); err != nil {
 			return nil, err
 		}
 	}
 
+	// Remove this attempt's evidence on a publication error. An abrupt host
+	// shutdown can leave verified evidence without its state; the state path is
+	// the commit point, and existing files are never overwritten on retry.
+	var published []string
+	defer func() {
+		for _, path := range published {
+			_ = os.Remove(path)
+		}
+	}()
 	var attestSHA string
 	if p.attestPath != "" && len(attestDoc) > 0 {
 		if err := os.MkdirAll(filepath.Dir(p.attestPath), 0755); err != nil {
@@ -465,6 +480,7 @@ func runEnclaveContribution(p enclaveContribParams) (*ContributionReceipt, error
 		if err := publishMetadata(p.attestPath, attestDoc); err != nil {
 			return nil, err
 		}
+		published = append(published, p.attestPath)
 		sum := sha256.Sum256(attestDoc)
 		attestSHA = hex.EncodeToString(sum[:])
 	}
@@ -486,7 +502,13 @@ func runEnclaveContribution(p enclaveContribParams) (*ContributionReceipt, error
 		UserDataB64:        resp.UserDataB64,
 		TransitionVerified: true,
 	}
+	if p.allowEmptyAttest {
+		receipt.Mode = "devmode"
+	}
 	if p.receiptPath != "" {
+		if err := os.MkdirAll(filepath.Dir(p.receiptPath), 0755); err != nil {
+			return nil, err
+		}
 		data, err := json.MarshalIndent(receipt, "", "  ")
 		if err != nil {
 			return nil, err
@@ -494,11 +516,13 @@ func runEnclaveContribution(p enclaveContribParams) (*ContributionReceipt, error
 		if err := publishMetadata(p.receiptPath, append(data, '\n')); err != nil {
 			return nil, err
 		}
+		published = append(published, p.receiptPath)
 	}
 	// Publish the accepted state last. Hard links avoid replacing a concurrent winner.
 	if err := os.Link(tmpOut, p.outPath); err != nil {
 		return nil, err
 	}
+	published = nil
 	return receipt, nil
 }
 
