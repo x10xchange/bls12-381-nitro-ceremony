@@ -54,6 +54,8 @@ func main() {
 
 	var err error
 	switch sub {
+	case "import-filecoin-challenge19":
+		err = cmdImportChallenge19(args)
 	case "import-filecoin-phase1":
 		err = cmdImportFilecoinPhase1(args)
 	case "init-phase1":
@@ -68,6 +70,8 @@ func main() {
 		err = cmdContributeLocal(args)
 	case "verify-chain":
 		err = cmdVerifyChain(args)
+	case "verify-transcript":
+		err = cmdVerifyTranscript(args)
 	case "seal-phase2":
 		err = cmdSealPhase2(args)
 	default:
@@ -85,13 +89,15 @@ func usage() {
 	fmt.Fprintln(os.Stderr, `usage: ceremony-cli <command> [flags]
 
 Commands:
-  import-filecoin-phase1   Import & verify Filecoin/Bellman BLS12-381 Phase 1 accumulator into SrsCommons
+  import-filecoin-challenge19  Authenticate the final Filecoin challenge and derive the frozen circuit's SRS
+  import-filecoin-phase1       Generic Bellman import with mathematical checks only by default
   init-phase1              Initialize a native gnark Phase 1 state (power of 2)
   seal-phase1              Seal a native gnark Phase 1 chain with a public beacon into SrsCommons
   init-phase2              Initialize Phase 2 state + evaluations from r1cs.bin and SrsCommons
   contribute-enclave       Stream Phase 1 or Phase 2 into AWS Nitro Enclave over AF_VSOCK, verify & save attestation
   contribute-local         Perform a local/air-gapped Phase 1 or Phase 2 contribution and verify transition
   verify-chain             Verify cryptographic continuity across all Phase 1 or Phase 2 step files
+  verify-transcript        Independently replay Phase 2 and check the released proving and verifying keys
   seal-phase2              Apply public randomness beacon, emit pk.bin, vk.bin, and Solidity VK contract
 
 Note: To compile the frozen SP1 BLS12-381 wrap circuit into r1cs.bin on the SP1 build host,

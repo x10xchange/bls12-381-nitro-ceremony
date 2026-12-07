@@ -39,7 +39,7 @@ Key design properties:
 
 - [`enclave/`](enclave/) — Reproducible Nitro Enclave Go contributor (`enclave-contributor`), `Dockerfile`, `build-eif.sh`, and unit tests.
 - [`coordinator/`](coordinator/) — Pure-Go (`CGO_ENABLED=0`) operator CLI (`ceremony-cli`) for Filecoin Phase-1 import, Phase-2 init, Nitro vsock streaming, local/air-gapped contributions, chain verification, and sealing.
-- [`sp1-r1cs/`](sp1-r1cs/) — Minimal helper run once on the SP1 build host (where `libsp1_recursion_gnark_ffi.a` exists) to export deterministic `r1cs.bin` for the frozen SP1 BLS12-381 wrap circuit (`15,973,406` constraints, domain $2^{24}$).
+- [`sp1-r1cs/`](sp1-r1cs/) — Go exporter for the frozen SP1 BLS12-381 wrap circuit (`15,973,406` constraints, domain $2^{24}$). It links against the pinned SP1 KoalaBear hint library.
 - [`terraform/`](terraform/) — Terraform stack provisioning the Nitro Enclave-enabled Amazon Linux 2023 EC2 host (`r7i.8xlarge`, 192 GiB enclave RAM / 24 enclave vCPUs), isolated VPC, IAM role, and versioned encrypted S3 bucket.
 - [`scripts/run-nitro-step.sh`](scripts/run-nitro-step.sh) — End-to-end Nitro step runner (launch enclave → stream → verify gnark proof → verify AWS Nitro attestation → terminate).
 - [`scripts/verify-attestation.py`](scripts/verify-attestation.py) — Standalone Python verifier for AWS Nitro COSE_Sign1 CBOR attestations against `AWS_NitroEnclaves_Root-G1`.
@@ -108,45 +108,73 @@ The build script uses committed source from its checkout. It starts a fresh dige
 docker run --rm \
   -v "$PWD:/work" -w /work/coordinator \
   golang@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 \
-  sh -c 'GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o /work/out/ceremony-cli .'
+  sh -c 'GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -mod=readonly -trimpath -o /work/out/ceremony-cli .'
 ```
 
-### 3. Export Frozen SP1 BLS12-381 `r1cs.bin` (Once, on SP1 Build Host)
+### 3. Rebuild and verify the frozen SP1 BLS12-381 circuit
 
-On the machine that built the BLS12-381 SP1 wrap (`zkp-host/perp-prover/bls-wrap/wrap-dev`):
+[The circuit freeze record](sp1-r1cs/freeze.json) contains the SHA-256 of the serialized `r1cs.bin`, the source revisions, toolchains and build input digests. Two clean EC2 builders in different availability zones of the same AWS account produced byte-identical files. On each builder, gnark deserialized the circuit and solved it with that builder's separately generated witness.
+
+Start in the ceremony checkout containing the approved freeze record, with its pinned SP1 submodule and the recorded toolchains installed. Regenerate the wrap inputs from the recorded aggregate, aggregator ELF and journal, then link the Go exporter against the SP1 shared library.
 
 ```bash
-git submodule update --init sp1
-cd sp1-r1cs
-go run . --witness-dir /path/to/wrapped-dir --out /tmp/r1cs.bin
-# Confirm: constraints=15973406, domain=2^24 (16777216)
-# Upload r1cs.bin + record its SHA-256 into your S3 ceremony bucket.
+set -euo pipefail
+git submodule update --init -- sp1
+wrap_work=$(mktemp -d)
+mkdir -p out
+cargo_target=$(realpath -m "${CARGO_TARGET_DIR:-$PWD/sp1/target}")
+(cd sp1 && cargo build --release --locked --target-dir "$cargo_target" \
+  -p sp1-sdk --features terminal-bls12-381 --example bls12_381_terminal)
+"$cargo_target/release/examples/bls12_381_terminal" \
+  /path/to/aggregate.bin /path/to/perp-aggregator "$wrap_work/wrapped" /path/to/journal.bin
+(cd sp1 && cargo rustc --release --locked --target-dir "$cargo_target" \
+  -p sp1-recursion-gnark-ffi --lib --crate-type cdylib)
+lib="$cargo_target/release"
+CGO_ENABLED=1 CGO_LDFLAGS="-L$lib -lsp1_recursion_gnark_ffi -Wl,-rpath,$lib" \
+  go -C sp1-r1cs build -mod=readonly -trimpath -o ../out/sp1-r1cs .
+
+./out/sp1-r1cs --witness-dir "$wrap_work/wrapped" --out "$wrap_work/r1cs.bin"
+R1CS_SHA256=$(jq -er '.r1cs_sha256' sp1-r1cs/freeze.json)
+printf '%s  %s\n' "$R1CS_SHA256" "$wrap_work/r1cs.bin" | sha256sum --check -
 ```
+
+Transfer the verified `$wrap_work/r1cs.bin` to the ceremony host as `/opt/bls-ceremony/work/r1cs.bin`.
 
 ### 4. Import & Cryptographically Verify Filecoin Public Phase 1 ($2^{27} \to 2^{24}$)
 
-On the Nitro host (supports local file or HTTP Range URL — fetches only the 5 exact slices needed for $2^{24}$, ~9.6 GB instead of 77 GB, and checks every point's subgroup membership + randomized multi-pairing equations):
+Filecoin identifies `challenge_19` as the final monomial accumulator. Golem Factory signed the BLAKE2b-512 digest of the complete decompressed file (77,309,411,488 bytes). Its IPFS file CID is `QmaPEHMKooHQLQ85HWbT2Lb9xDjojxadYavL6ggCxZyATY`. [Filecoin ceremony record](https://github.com/filecoin-project/phase2-attestations/blob/6ac8deac2e817f182628d1cd15ff2f525f44fc6b/README.md#phase1) · [Signed digest](https://github.com/arielgabizon/perpetualpowersoftau/tree/b6c79904b0e8d535df6410027bc7ed7daf9f441b/0018_GolemFactory_response) · [Archived file listing](https://web.archive.org/web/20260212000631/https://trusted-setup.filecoin.io/phase1/)
+
+The [Phase 1 freeze record](coordinator/filecoin-phase1.json) pins both the source accumulator and the derived gnark SRS. Avail publishes a mirror of the complete `challenge_19` and its SHA-256. [Avail download record](https://github.com/availproject/avail-srs/blob/565fad3ea5ed0bf6579f09f2cd5633fac88c8383/README.md#download)
+
+Run the production importer on a machine with space for the input, about 9 GiB of scratch, and the serialized SRS. It hashes every byte against the signed digest compiled into the CLI, retains the five table prefixes from that same stream, and checks the points and pairing relations before writing the output.
 
 ```bash
-./out/ceremony-cli import-filecoin-phase1 \
-  --source <LOCAL_PATH_OR_HTTPS_URL_TO_FILECOIN_PHASE1_ACCUMULATOR> \
-  --source-power 27 \
-  --target-power 24 \
-  --header-bytes 64 \
+set -euo pipefail
+./out/ceremony-cli import-filecoin-challenge19 \
+  --source /path/to/challenge_19 \
   --out /opt/bls-ceremony/work/phase1_srs.bin
+SRS_SHA256=$(jq -er '.srs_sha256' coordinator/filecoin-phase1.json)
+printf '%s  %s\n' "$SRS_SHA256" /opt/bls-ceremony/work/phase1_srs.bin | sha256sum --check -
 ```
+
+Independent verifiers can repeat the import with the source and importer revision in the freeze record. Use the pinned SRS digest for Phase 2 initialization and transcript replay.
 
 ### 5. Initialize Phase 2
 
+On the ceremony host, verify the transferred circuit and SRS against the approved freeze records before initialization.
+
 ```bash
+set -euo pipefail
+R1CS_SHA256=$(jq -er '.r1cs_sha256' sp1-r1cs/freeze.json)
+SRS_SHA256=$(jq -er '.srs_sha256' coordinator/filecoin-phase1.json)
+printf '%s  %s\n' "$R1CS_SHA256" /opt/bls-ceremony/work/r1cs.bin | sha256sum --check -
+printf '%s  %s\n' "$SRS_SHA256" /opt/bls-ceremony/work/phase1_srs.bin | sha256sum --check -
 ./out/ceremony-cli init-phase2 \
   --r1cs /opt/bls-ceremony/work/r1cs.bin \
   --srs /opt/bls-ceremony/work/phase1_srs.bin \
   --out-phase2 /opt/bls-ceremony/work/phase2_0000.bin \
   --out-evals /opt/bls-ceremony/work/phase2_evals.bin
 ```
-
-Record `R1CS_SHA256=$(sha256sum /opt/bls-ceremony/work/r1cs.bin | awk '{print $1}')`.
 
 ### 6. Execute Sequential Contributions (Nitro Enclaves + Air-Gapped Local + External)
 
@@ -182,7 +210,17 @@ For a production contribution, the release reviewer must approve the reference m
 
 ### 7. Verify Full Chain & Seal with Pre-Committed Public Beacon
 
-Announce a future Ethereum block number or `drand` round **before** it is mined, then seal once published:
+After the last contribution, write the ordered SHA-256 list from genesis through the agreed final state. Include each contributed file exactly once. The filenames in the list are relative to the list itself.
+
+```bash
+(
+  cd /opt/bls-ceremony/work || exit 1
+  sha256sum phase2_0000.bin phase2_0001.bin phase2_0002.bin > phase2.sha256 &&
+    sha256sum phase2.sha256
+)
+```
+
+Before the beacon is known, publish the list and its digest together with the chosen future Ethereum block or drand round. Contributors should confirm their input and output digests against that list. After the beacon is published, verify its source and record its raw value as hex (`BEACON_HEX`). From the ceremony repository, verify the transitions and seal the candidate keys:
 
 ```bash
 ./out/ceremony-cli verify-chain --phase phase2 \
@@ -194,7 +232,7 @@ Announce a future Ethereum block number or `drand` round **before** it is mined,
   --phase2 /opt/bls-ceremony/work/phase2_0002.bin \
   --srs /opt/bls-ceremony/work/phase1_srs.bin \
   --evals /opt/bls-ceremony/work/phase2_evals.bin \
-  --beacon-hex "<PRE_COMMITTED_DRAND_OR_ETH_BLOCK_HASH_HEX>" \
+  --beacon-hex "$BEACON_HEX" \
   --out-dir /opt/bls-ceremony/work/final-keys \
   --contract-name SP1Bls12381ProductionVerifier \
   --base-import ./SP1Bls12381Groth16Verifier.sol
@@ -202,7 +240,18 @@ Announce a future Ethereum block number or `drand` round **before** it is mined,
 
 ### 8. Independent Cross-Check & Teardown
 
-1. From the settlement-service checkout used for the release, cross-check the sealed Solidity contract against `vk.bin`. The source unit is the contract's deployment path relative to `zkp/contracts`, even when reading the file directly from the ceremony output directory.
+1. Replay the ceremony on an independent machine before accepting either key. Use the SHA-256 of an independently rebuilt SP1 `r1cs.bin` for `R1CS_SHA256`, the SHA-256 of the truncated SRS derived from an authenticated Filecoin accumulator for `SRS_SHA256`, and the pre-beacon publication for `STATES_SHA256`. Verify the beacon value against the announced round or block. Copy the transcript to a read-only directory on the verifier and run a reviewed build from the ceremony repository:
+
+   ```bash
+   CEREMONY_CLI="$PWD/out/ceremony-cli"
+   cd /opt/bls-ceremony/work
+   "$CEREMONY_CLI" verify-transcript \
+     --r1cs-sha256 "$R1CS_SHA256" --srs-sha256 "$SRS_SHA256" \
+     --states-sha256 "$STATES_SHA256" --beacon-hex "$BEACON_HEX"
+   ```
+
+   The default inputs are `r1cs.bin`, `phase1_srs.bin`, `phase2_evals.bin`, `phase2.sha256` and `final-keys/{pk,vk}.bin`. The command checks the SRS, regenerates the initial state and evaluations, verifies the ordered contributions, and seals with the supplied beacon. Success requires both released files to match the regenerated SHA-256 digests. Record both digests. Verify contributor identities, Nitro attestations and beacon evidence separately against the same archived state hashes.
+2. From the settlement-service checkout used for the release, cross-check the sealed Solidity contract against `vk.bin`. The source unit is the contract's deployment path relative to `zkp/contracts`, even when reading the file directly from the ceremony output directory.
    ```bash
    keys=/opt/bls-ceremony/work/final-keys
    python3 zkp-host/perp-prover/bls-wrap/verify-vk-sol.py \
@@ -211,8 +260,8 @@ Announce a future Ethereum block number or `drand` round **before** it is mined,
      --source-unit src/verifier/SP1Bls12381ProductionVerifier.sol
    ```
    To rehearse this check on a small five-public-input circuit, run `go -C ops/bls-ceremony/coordinator test -count=1 -v ./...` from the settlement-service checkout. For a standalone ceremony checkout, set `SETTLEMENT_SERVICE_ROOT` to the absolute path of the settlement-service checkout and run `go -C coordinator test -count=1 -v ./...`.
-2. Upload the full public transcript (`r1cs_sha256`, `eif-measurements.json`, all `receipt_*.json`, all `attestation_*.cbor`, beacon proof, `vk.bin`, `VERIFIER_HASH`, `SP1Bls12381ProductionVerifier.sol`) to S3 / GitHub.
-3. Destroy the temporary Nitro EC2 host(s):
+3. Publish retrievable copies of the replay inputs and outputs before teardown: the circuit/ceremony source revisions and build inputs, `r1cs.bin`, Phase 1 source and provenance record, `phase1_srs.bin`, `phase2_evals.bin`, `phase2.sha256` and every named state, receipts, image measurements and attestations, the pre-beacon commitment and beacon evidence, both key files and their verified digests, `VERIFIER_HASH`, and the Solidity subclass.
+4. Destroy the temporary Nitro EC2 host(s):
    ```bash
    cd terraform && terraform destroy ...
    ```

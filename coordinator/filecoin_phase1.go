@@ -95,7 +95,10 @@ func ImportBellmanPhase1(source string, sourcePower, targetPower uint, headerByt
 		return nil, err
 	}
 	defer src.Close()
+	return importBellmanRanges(src, sourcePower, targetPower, headerBytes)
+}
 
+func importBellmanRanges(src rangeSource, sourcePower, targetPower uint, headerBytes int64) (*mpcsetup.SrsCommons, error) {
 	sourceN := int64(1) << sourcePower
 	targetN := int64(1) << targetPower
 
