@@ -102,23 +102,34 @@ docker run --rm \
   sh -c 'GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -mod=readonly -trimpath -o /work/out/ceremony-cli .'
 ```
 
-### 3. Export Frozen SP1 BLS12-381 `r1cs.bin` (Once, on SP1 Build Host)
+### 3. Rebuild and verify the frozen SP1 BLS12-381 circuit
 
-On the Linux SP1 build host, start in the same pinned ceremony checkout. Build the Rust shared library from its SP1 submodule, then link the Go exporter with CGO enabled. The SP1 wrapper sets its linker flags only for its own process.
+[The circuit freeze record](sp1-r1cs/freeze.json) contains the SHA-256 of the serialized `r1cs.bin`, the source revisions, toolchains and build input digests. Two clean EC2 builders in different availability zones of the same AWS account produced byte-identical files. On each builder, gnark deserialized the circuit and solved it with that builder's separately generated witness.
+
+Start in the ceremony checkout containing the approved freeze record, with its pinned SP1 submodule and the recorded toolchains installed. Regenerate the wrap inputs from the recorded aggregate, aggregator ELF and journal, then link the Go exporter against the SP1 shared library.
 
 ```bash
+set -euo pipefail
 git submodule update --init -- sp1
+wrap_work=$(mktemp -d)
+mkdir -p out
 cargo_target=$(realpath -m "${CARGO_TARGET_DIR:-$PWD/sp1/target}")
+(cd sp1 && cargo build --release --locked --target-dir "$cargo_target" \
+  -p sp1-sdk --features terminal-bls12-381 --example bls12_381_terminal)
+"$cargo_target/release/examples/bls12_381_terminal" \
+  /path/to/aggregate.bin /path/to/perp-aggregator "$wrap_work/wrapped" /path/to/journal.bin
 (cd sp1 && cargo rustc --release --locked --target-dir "$cargo_target" \
   -p sp1-recursion-gnark-ffi --lib --crate-type cdylib)
 lib="$cargo_target/release"
 CGO_ENABLED=1 CGO_LDFLAGS="-L$lib -lsp1_recursion_gnark_ffi -Wl,-rpath,$lib" \
   go -C sp1-r1cs build -mod=readonly -trimpath -o ../out/sp1-r1cs .
 
-./out/sp1-r1cs --witness-dir /path/to/wrapped-dir --out /tmp/r1cs.bin
-# Confirm: constraints=15973406, domain=2^24 (16777216)
-# Upload r1cs.bin + record its SHA-256 into your S3 ceremony bucket.
+./out/sp1-r1cs --witness-dir "$wrap_work/wrapped" --out "$wrap_work/r1cs.bin"
+R1CS_SHA256=$(jq -er '.r1cs_sha256' sp1-r1cs/freeze.json)
+printf '%s  %s\n' "$R1CS_SHA256" "$wrap_work/r1cs.bin" | sha256sum --check -
 ```
+
+Transfer the verified `$wrap_work/r1cs.bin` to the ceremony host as `/opt/bls-ceremony/work/r1cs.bin`.
 
 ### 4. Import & Cryptographically Verify Filecoin Public Phase 1 ($2^{27} \to 2^{24}$)
 
@@ -135,15 +146,18 @@ On the Nitro host (supports local file or HTTP Range URL — fetches only the 5 
 
 ### 5. Initialize Phase 2
 
+On the ceremony host, verify the transferred circuit against the same approved freeze record before initialization. Use this digest for all subsequent contributions and transcript replay.
+
 ```bash
+set -euo pipefail
+R1CS_SHA256=$(jq -er '.r1cs_sha256' sp1-r1cs/freeze.json)
+printf '%s  %s\n' "$R1CS_SHA256" /opt/bls-ceremony/work/r1cs.bin | sha256sum --check -
 ./out/ceremony-cli init-phase2 \
   --r1cs /opt/bls-ceremony/work/r1cs.bin \
   --srs /opt/bls-ceremony/work/phase1_srs.bin \
   --out-phase2 /opt/bls-ceremony/work/phase2_0000.bin \
   --out-evals /opt/bls-ceremony/work/phase2_evals.bin
 ```
-
-Record `R1CS_SHA256=$(sha256sum /opt/bls-ceremony/work/r1cs.bin | awk '{print $1}')`.
 
 ### 6. Execute Sequential Contributions (Nitro Enclaves + Air-Gapped Local + External)
 

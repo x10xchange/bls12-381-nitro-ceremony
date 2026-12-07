@@ -1,0 +1,55 @@
+{
+  "build_date_utc": "2026-12-07",
+  "ceremony_revision": "0e563f16a248b477f45d5812ec2ef1283befc859",
+  "sp1_revision": "399488b53cec6e6455feec5528641dfaa4f53ed7",
+  "settlement_revision": "3054a38ee3d48fc09fceef298066e9d10c929d56",
+  "zkp_revision": "45c4b1066ef75dc8737b31944e89170904421c42",
+  "groth16_curve": "BLS12-381",
+  "r1cs_sha256": "0e9730237d1daba6b6c068774c3bc855510bb86eb79d20003b312b9bcb95fe78",
+  "r1cs_bytes": 1545308789,
+  "constraints": 15973406,
+  "domain_size": 16777216,
+  "gnark_commitments": 0,
+  "public_wires_including_one": [
+    "1",
+    "VkeyHash",
+    "CommittedValuesDigest",
+    "ExitCode",
+    "VkRoot",
+    "ProofNonce"
+  ],
+  "constraints_json_sha256": "a6c6610fd1a196650a537c6c1c076ec8302f0393908b9e402135b92c4e843c15",
+  "terminal_verifying_key_sha256": "8023db1a697598a20116fc9b3fb28e83b57c43c3980620dabd20a08b9bd7d87d",
+  "input_sha256": {
+    "aggregate.bin": "9a48f705d737d879a0f7c026d37701b5c85c1fb20d6a7940e233f2b3361cc970",
+    "journal.bin": "c9689c439d26fa3879d4f6e536ee938d8dad2681ff46ce105dd42cce085c5c71",
+    "perp-aggregator": "504afbf34a51fa8631c2c35ebddf889adcb49f1a44f8acf1fdc8ba3a01e389f9"
+  },
+  "go": "1.26.8",
+  "rustc": "1.97.1",
+  "guest_toolchain": "succinct-1.94.0-64bit",
+  "guest_toolchain_archive_sha256": "12c94435d41bfe4e20131bbcce40b35abd32270ad792befc653af4e3fabc192f",
+  "gnark": "0.16.5",
+  "gnark_crypto": "v0.22.1-0.20261109214502-1b28c4e97311",
+  "source_architecture": "linux/amd64",
+  "builders": [
+    {
+      "builder": "builder-a",
+      "availability_zone": "us-east-1a",
+      "r1cs_sha256": "0e9730237d1daba6b6c068774c3bc855510bb86eb79d20003b312b9bcb95fe78",
+      "witness_sha256": "d6aa6398204e6471f7d73615a2b7652a9f066121bd56f657a427bfc68c5ebb88",
+      "exporter_sha256": "78cc3e8681353f1f60159c5a933c69803837dc30ecc6f32684f04fa3e7c5c58b",
+      "native_library_sha256": "8ae6735abe68ce0770421adbaf432c8c62248dffefb6a06693f5589faf3bc583",
+      "witness_solved": true
+    },
+    {
+      "builder": "builder-b",
+      "availability_zone": "us-east-1b",
+      "r1cs_sha256": "0e9730237d1daba6b6c068774c3bc855510bb86eb79d20003b312b9bcb95fe78",
+      "witness_sha256": "36ba6d7c4740032e3c43346605ed765b547c79f43ed63393228637ad87ae3663",
+      "exporter_sha256": "78cc3e8681353f1f60159c5a933c69803837dc30ecc6f32684f04fa3e7c5c58b",
+      "native_library_sha256": "8ae6735abe68ce0770421adbaf432c8c62248dffefb6a06693f5589faf3bc583",
+      "witness_solved": true
+    }
+  ]
+}
