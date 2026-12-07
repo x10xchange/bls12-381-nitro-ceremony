@@ -234,3 +234,5 @@ func TestEndToEndEnclavePhase1AndPhase2Ceremony(t *testing.T) {
 		t.Fatalf("verify proof with ceremony keys: %v", err)
 	}
 }
+
+func (*mockNSMBackend) ChainPolicy() (*protocol.Ceremony, string) { return nil, "" }

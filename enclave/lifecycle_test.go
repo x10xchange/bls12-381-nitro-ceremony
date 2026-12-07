@@ -1095,3 +1095,5 @@ func TestOneShotProcessExitStatus(t *testing.T) {
 		assertSecondDialRejected(t, addr)
 	})
 }
+
+func (*lifecycleMockBackend) ChainPolicy() (*protocol.Ceremony, string) { return nil, "" }

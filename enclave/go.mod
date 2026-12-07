@@ -5,6 +5,8 @@ go 1.26.8
 require (
 	github.com/consensys/gnark v0.16.5
 	github.com/consensys/gnark-crypto v0.22.1-0.20261109214502-1b28c4e97311
+	github.com/fxamacker/cbor/v2 v2.9.2
+	github.com/hf/nitrite v0.0.0-20241225144000-c2d5d3c4f303
 	github.com/hf/nsm v0.0.0-20220930140112-cd181bd646b9
 	github.com/mdlayher/vsock v1.2.1
 )
@@ -12,7 +14,6 @@ require (
 require (
 	github.com/bits-and-blooms/bitset v1.25.0 // indirect
 	github.com/blang/semver/v4 v4.0.0 // indirect
-	github.com/fxamacker/cbor/v2 v2.9.2 // indirect
 	github.com/google/pprof v0.0.0-20260802141513-ef3492d7dac3 // indirect
 	github.com/mattn/go-colorable v0.1.15 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect

@@ -5,11 +5,13 @@ package main
 import (
 	"crypto/rand"
 	"fmt"
+	"github.com/x10xchange/bls12-381-nitro-ceremony/enclave/protocol"
 	"io"
 	"net"
 )
 
 type enclaveBackend interface {
+	ChainPolicy() (*protocol.Ceremony, string)
 	Listen(listenAddr string, vsockPort uint32) (net.Listener, error)
 	HardwareEntropy() io.Reader
 	IsHardwareNSM() bool
@@ -49,3 +51,5 @@ func (b *devBackend) Attest(userData, nonce []byte) ([]byte, error) {
 func (b *devBackend) Close() error {
 	return nil
 }
+
+func (*devBackend) ChainPolicy() (*protocol.Ceremony, string) { return nil, "" }

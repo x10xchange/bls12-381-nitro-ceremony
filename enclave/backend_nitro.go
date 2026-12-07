@@ -4,6 +4,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/x10xchange/bls12-381-nitro-ceremony/enclave/protocol"
 	"io"
 	"net"
 
@@ -14,6 +15,7 @@ import (
 )
 
 type enclaveBackend interface {
+	ChainPolicy() (*protocol.Ceremony, string)
 	Listen(listenAddr string, vsockPort uint32) (net.Listener, error)
 	HardwareEntropy() io.Reader
 	IsHardwareNSM() bool
@@ -22,7 +24,9 @@ type enclaveBackend interface {
 }
 
 type nitroBackend struct {
-	sess *nsm.Session
+	policy protocol.Ceremony
+	pcr0   string
+	sess   *nsm.Session
 }
 
 func openBackend() (enclaveBackend, error) {
@@ -37,7 +41,26 @@ func openBackend() (enclaveBackend, error) {
 		return nil, fmt.Errorf("probe /dev/nsm GetRandom: %w", err)
 	}
 	zeroBytes(probe[:])
-	return &nitroBackend{sess: sess}, nil
+	policy, err := protocol.ParseCeremony(protocol.EmbeddedPolicy)
+	if err != nil {
+		sess.Close()
+		return nil, err
+	}
+	res, err := sess.Send(&request.DescribePCR{Index: 0})
+	if err != nil {
+		sess.Close()
+		return nil, err
+	}
+	if res.DescribePCR == nil || !res.DescribePCR.Lock {
+		sess.Close()
+		return nil, fmt.Errorf("NSM PCR0 unavailable or unlocked")
+	}
+	pcr0 := fmt.Sprintf("%x", res.DescribePCR.Data)
+	if _, err := policy.VerifyHistory(nil, pcr0); err != nil {
+		sess.Close()
+		return nil, err
+	}
+	return &nitroBackend{sess: sess, policy: policy, pcr0: pcr0}, nil
 }
 
 func (b *nitroBackend) Listen(_ string, vsockPort uint32) (net.Listener, error) {
@@ -81,3 +104,5 @@ func (b *nitroBackend) Close() error {
 	}
 	return nil
 }
+
+func (b *nitroBackend) ChainPolicy() (*protocol.Ceremony, string) { return &b.policy, b.pcr0 }

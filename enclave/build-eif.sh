@@ -25,6 +25,12 @@ trap cleanup EXIT
 mkdir "$work/context" "$work/result"
 # Build only the tracked enclave source at this revision.
 git -C "$(git -C "$script_dir" rev-parse --show-toplevel)" archive "$revision:${prefix%/}" | tar -x -C "$work/context"
+# Embed the reviewed public run policy in the measured binary. Canonicalize it
+# so file formatting on independent builders cannot change the measurement.
+jq -ceS '
+  select(keys == ["ceremony_id","genesis_sha256","r1cs_sha256"])
+  | select(all(.[]; type=="string" and test("^[0-9a-f]{64}$") and test("[1-9a-f]")))
+' "${CEREMONY_POLICY:?set CEREMONY_POLICY to the approved run policy}" > "$work/context/protocol/ceremony.json"
 if ! "$docker_only"; then
   sha256sum --check "$work/context/nitro-tools.sha256"
 fi

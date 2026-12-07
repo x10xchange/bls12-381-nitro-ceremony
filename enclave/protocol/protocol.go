@@ -29,17 +29,21 @@ var (
 
 // RequestHeader precedes the raw Phase1 or Phase2 binary stream sent to the enclave.
 type RequestHeader struct {
-	Phase           string `json:"phase"`
-	PayloadBytes    int64  `json:"payload_bytes"`
-	R1CSSHA256      string `json:"r1cs_sha256,omitempty"`
-	NonceHex        string `json:"nonce_hex"`
-	ExtraEntropyHex string `json:"extra_entropy_hex,omitempty"`
+	History         [][]byte `json:"prior_attestations,omitempty"`
+	Phase           string   `json:"phase"`
+	PayloadBytes    int64    `json:"payload_bytes"`
+	R1CSSHA256      string   `json:"r1cs_sha256,omitempty"`
+	NonceHex        string   `json:"nonce_hex"`
+	ExtraEntropyHex string   `json:"extra_entropy_hex,omitempty"`
 }
 
 // AttestationUserData is serialized as canonical JSON and passed as `user_data`
 // to AWS Nitro Security Module (/dev/nsm) so the hardware-signed COSE_Sign1
 // attestation document cryptographically binds input -> output hashes.
 type AttestationUserData struct {
+	Step               int    `json:"step,omitempty"`
+	CeremonyID         string `json:"ceremony_id,omitempty"`
+	Previous           string `json:"previous_attestation_sha256,omitempty"`
 	Protocol           string `json:"protocol"`
 	Phase              string `json:"phase"`
 	InputSHA256        string `json:"input_sha256"`

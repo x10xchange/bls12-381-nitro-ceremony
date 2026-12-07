@@ -346,6 +346,24 @@ func (s *ceremonyServer) handleConn(conn net.Conn) error {
 	dw.clear()
 	_ = conn.SetDeadline(time.Time{})
 
+	inputSHA := hex.EncodeToString(inputHasher.Sum(nil))
+	userData := protocol.AttestationUserData{Protocol: protocol.ProtocolVersion, Phase: req.Phase, R1CSSHA256: req.R1CSSHA256}
+	if policy, pcr0 := s.backend.ChainPolicy(); policy != nil {
+		if req.Phase != protocol.Phase2 || req.R1CSSHA256 != policy.Circuit || len(nonceBytes) != 32 {
+			err := fmt.Errorf("expected approved Phase 2 circuit and 32-byte nonce")
+			sendErr(err)
+			return err
+		}
+		userData, err = policy.Next(req.History, pcr0, inputSHA)
+		if err != nil {
+			sendErr(err)
+			return err
+		}
+	}
+	userData.InputSHA256 = inputSHA
+	userData.ExtraEntropySHA256 = extraEntropySHA
+	userData.NSMHardwareRNG = s.backend.IsHardwareNSM()
+
 	if err := runWithEnclaveEntropy(s.backend.HardwareEntropy(), extraEntropy, contribFn); err != nil {
 		sendErr(err)
 		return err
@@ -353,8 +371,6 @@ func (s *ceremonyServer) handleConn(conn net.Conn) error {
 
 	// Wipe caller-supplied extra entropy immediately after Contribute returns.
 	zeroBytes(extraEntropy)
-
-	inputSHA := hex.EncodeToString(inputHasher.Sum(nil))
 
 	// Compute exact deterministic output SHA-256 and byte length in O(1) extra RAM
 	// before requesting the AWS Nitro hardware attestation.
@@ -367,15 +383,7 @@ func (s *ceremonyServer) handleConn(conn net.Conn) error {
 	}
 	outputSHA := hex.EncodeToString(outputHasher.Sum(nil))
 
-	userData := protocol.AttestationUserData{
-		Protocol:           protocol.ProtocolVersion,
-		Phase:              req.Phase,
-		InputSHA256:        inputSHA,
-		OutputSHA256:       outputSHA,
-		R1CSSHA256:         req.R1CSSHA256,
-		ExtraEntropySHA256: extraEntropySHA,
-		NSMHardwareRNG:     s.backend.IsHardwareNSM(),
-	}
+	userData.OutputSHA256 = outputSHA
 	userDataBytes, err := json.Marshal(userData)
 	if err != nil {
 		err = fmt.Errorf("marshal attestation user_data: %w", err)

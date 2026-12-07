@@ -140,7 +140,7 @@ def main() -> None:
         raise SystemExit("ERROR: Attestation document has empty user_data")
     ud = json.loads(user_data_bytes.decode("utf-8"))
 
-    if ud.get("protocol") != "x10-bls12381-ceremony-v1":
+    if ud.get("protocol") not in ("x10-bls12381-ceremony-v1", "x10-bls12381-nitro-chain-v2"):
         raise SystemExit(f"ERROR: Unexpected protocol {ud.get('protocol')}")
     if ud.get("nsm_hardware_rng") is not True:
         raise SystemExit("ERROR: Attestation reports nsm_hardware_rng != true")

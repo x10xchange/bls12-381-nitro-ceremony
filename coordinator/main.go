@@ -234,6 +234,8 @@ func cmdInitPhase2(args []string) error {
 
 func cmdContributeEnclave(args []string) error {
 	fs := flag.NewFlagSet("contribute-enclave", flag.ExitOnError)
+	nitro := registerNitro(fs)
+	step := fs.Int("step", 0, "Phase 2 contribution number (1 through 8)")
 	phase := fs.String("phase", protocol.Phase2, "Ceremony phase: phase1 or phase2")
 	inPath := fs.String("in", "", "Previous contribution file")
 	outPath := fs.String("out", "", "Output contribution file")
@@ -255,7 +257,7 @@ func cmdContributeEnclave(args []string) error {
 		return fmt.Errorf("--phase must be phase1 or phase2")
 	}
 
-	receipt, err := runEnclaveContribution(enclaveContribParams{
+	p := enclaveContribParams{
 		phase:            *phase,
 		inPath:           *inPath,
 		outPath:          *outPath,
@@ -267,7 +269,24 @@ func cmdContributeEnclave(args []string) error {
 		r1csSHA:          *r1csSHA,
 		label:            *label,
 		allowEmptyAttest: *allowEmptyAttest,
-	})
+	}
+	if *allowEmptyAttest && *tcpAddr == "" {
+		return fmt.Errorf("devmode requires TCP transport")
+	}
+	if !*allowEmptyAttest {
+		if *step < 1 || *step > protocol.Contributions || *phase != protocol.Phase2 || *attestPath == "" || *receiptPath == "" {
+			return fmt.Errorf("production requires Phase 2, --step 1..8, --receipt and --attestation")
+		}
+		policy, history, err := nitro.load(*step - 1)
+		if err != nil {
+			return err
+		}
+		if policy.Circuit != *r1csSHA {
+			return fmt.Errorf("circuit differs from approved policy")
+		}
+		p.policy, p.history, p.pcr0 = &policy, history, nitro.pcr0
+	}
+	receipt, err := runEnclaveContribution(p)
 	if err != nil {
 		return err
 	}
@@ -277,6 +296,9 @@ func cmdContributeEnclave(args []string) error {
 }
 
 type enclaveContribParams struct {
+	policy           *protocol.Ceremony
+	history          [][]byte
+	pcr0             string
 	phase            string
 	inPath           string
 	outPath          string
@@ -291,6 +313,20 @@ type enclaveContribParams struct {
 }
 
 func runEnclaveContribution(p enclaveContribParams) (*ContributionReceipt, error) {
+	paths := map[string]bool{}
+	for _, name := range []string{p.inPath, p.outPath, p.receiptPath, p.attestPath} {
+		if name == "" {
+			continue
+		}
+		abs, err := filepath.Abs(name)
+		if err != nil {
+			return nil, err
+		}
+		if paths[abs] {
+			return nil, fmt.Errorf("state and evidence paths must be distinct")
+		}
+		paths[abs] = true
+	}
 	inInfo, err := os.Stat(p.inPath)
 	if err != nil {
 		return nil, fmt.Errorf("stat input: %w", err)
@@ -316,6 +352,7 @@ func runEnclaveContribution(p enclaveContribParams) (*ContributionReceipt, error
 	bw := bufio.NewWriterSize(conn, ioBufSize)
 
 	req := protocol.RequestHeader{
+		History:         p.history,
 		Phase:           p.phase,
 		PayloadBytes:    inInfo.Size(),
 		R1CSSHA256:      p.r1csSHA,
@@ -367,11 +404,12 @@ func runEnclaveContribution(p enclaveContribParams) (*ContributionReceipt, error
 	if err := os.MkdirAll(filepath.Dir(p.outPath), 0755); err != nil {
 		return nil, err
 	}
-	tmpOut := p.outPath + ".tmp"
-	outFile, err := os.Create(tmpOut)
+	outFile, err := os.CreateTemp(filepath.Dir(p.outPath), ".pending-state-*")
 	if err != nil {
 		return nil, err
 	}
+	tmpOut := outFile.Name()
+	defer os.Remove(tmpOut)
 	outBuf := bufio.NewWriterSize(outFile, ioBufSize)
 	outHasher := sha256.New()
 	copiedOut, err := io.Copy(io.MultiWriter(outBuf, outHasher), io.LimitReader(br, resp.OutputBytes))
@@ -402,13 +440,21 @@ func runEnclaveContribution(p enclaveContribParams) (*ContributionReceipt, error
 		_ = os.Remove(tmpOut)
 		return nil, fmt.Errorf("output SHA-256 mismatch vs enclave response: got %s, expected %s", outputSHA, resp.OutputSHA256)
 	}
-	if err := os.Rename(tmpOut, p.outPath); err != nil {
-		return nil, err
-	}
-
-	// Immediately verify the cryptographic transition prev -> next!
-	if err := verifyStepPair(p.phase, p.inPath, p.outPath); err != nil {
+	if err := verifyStepPair(p.phase, p.inPath, tmpOut); err != nil {
 		return nil, fmt.Errorf("cryptographic verification of enclave output failed: %w", err)
+	}
+	if p.policy != nil {
+		history, err := p.policy.VerifyHistory(append(p.history, attestDoc), p.pcr0)
+		if err != nil {
+			return nil, err
+		}
+		last := history[len(history)-1]
+		if last.InputSHA256 != inputSHA || last.OutputSHA256 != outputSHA || !bytes.Equal(last.Nonce, nonce) {
+			return nil, fmt.Errorf("signed contribution differs from transferred state or request nonce")
+		}
+		if err := checkFileDigest(p.inPath, inputSHA); err != nil {
+			return nil, err
+		}
 	}
 
 	var attestSHA string
@@ -416,7 +462,7 @@ func runEnclaveContribution(p enclaveContribParams) (*ContributionReceipt, error
 		if err := os.MkdirAll(filepath.Dir(p.attestPath), 0755); err != nil {
 			return nil, err
 		}
-		if err := os.WriteFile(p.attestPath, attestDoc, 0644); err != nil {
+		if err := publishMetadata(p.attestPath, attestDoc); err != nil {
 			return nil, err
 		}
 		sum := sha256.Sum256(attestDoc)
@@ -441,9 +487,17 @@ func runEnclaveContribution(p enclaveContribParams) (*ContributionReceipt, error
 		TransitionVerified: true,
 	}
 	if p.receiptPath != "" {
-		if err := writeJSONFile(p.receiptPath, receipt); err != nil {
+		data, err := json.MarshalIndent(receipt, "", "  ")
+		if err != nil {
 			return nil, err
 		}
+		if err := publishMetadata(p.receiptPath, append(data, '\n')); err != nil {
+			return nil, err
+		}
+	}
+	// Publish the accepted state last. Hard links avoid replacing a concurrent winner.
+	if err := os.Link(tmpOut, p.outPath); err != nil {
+		return nil, err
 	}
 	return receipt, nil
 }
@@ -541,8 +595,11 @@ func cmdVerifyChain(args []string) error {
 	return nil
 }
 
-func cmdSealPhase2(args []string) error {
+func cmdSealPhase2(args []string) error { return sealPhase2(args, true) }
+
+func sealPhase2(args []string, requireNitro bool) error {
 	fs := flag.NewFlagSet("seal-phase2", flag.ExitOnError)
+	nitro := registerNitro(fs)
 	phase2Path := fs.String("phase2", "", "Final Phase 2 contribution file")
 	srsPath := fs.String("srs", "", "Finalized Phase 1 SrsCommons file")
 	evalsPath := fs.String("evals", "", "Phase 2 evaluations file from init-phase2")
@@ -563,8 +620,18 @@ func cmdSealPhase2(args []string) error {
 	}
 
 	var p2 mpcsetup.Phase2
-	if _, err := readReaderFromFile(*phase2Path, &p2); err != nil {
+	tip, err := readReaderFromFile(*phase2Path, &p2)
+	if err != nil {
 		return err
+	}
+	if requireNitro {
+		_, links, err := nitro.completed()
+		if err != nil {
+			return err
+		}
+		if links[len(links)-1].OutputSHA256 != tip {
+			return fmt.Errorf("seal requires the eighth attested state")
+		}
 	}
 	var srs mpcsetup.SrsCommons
 	if _, err := readReaderFromFile(*srsPath, &srs); err != nil {

@@ -17,8 +17,11 @@ import (
 	cs "github.com/consensys/gnark/constraint/bls12-381"
 )
 
-func cmdVerifyTranscript(args []string) error {
+func cmdVerifyTranscript(args []string) error { return verifyTranscript(args, true) }
+
+func verifyTranscript(args []string, requireNitro bool) error {
 	fs := flag.NewFlagSet("verify-transcript", flag.ContinueOnError)
+	nitro := registerNitro(fs)
 	r1csPath := fs.String("r1cs", "r1cs.bin", "Compiled BLS12-381 circuit")
 	r1csPin := fs.String("r1cs-sha256", "", "SHA-256 from the independently rebuilt circuit")
 	srsPath := fs.String("srs", "phase1_srs.bin", "Imported Phase 1 parameters")
@@ -43,6 +46,20 @@ func cmdVerifyTranscript(args []string) error {
 		return err
 	}
 
+	if requireNitro {
+		policy, links, err := nitro.completed()
+		if err != nil {
+			return err
+		}
+		if len(states) != len(links)+1 || states[0].digest != policy.Genesis || *r1csPin != policy.Circuit {
+			return fmt.Errorf("expected approved genesis, circuit and eight attested states")
+		}
+		for i, l := range links {
+			if states[i+1].digest != l.OutputSHA256 {
+				return fmt.Errorf("attested state differs at step %d", i+1)
+			}
+		}
+	}
 	circuit := groth16.NewCS(ecc.BLS12_381).(*cs.R1CS)
 	if err := readPinned(*r1csPath, *r1csPin, circuit); err != nil {
 		return err

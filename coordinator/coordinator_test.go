@@ -127,13 +127,13 @@ func TestBellmanPhase1ImportAndFullPhase2Pipeline(t *testing.T) {
 	}
 
 	outDir := filepath.Join(dir, "final")
-	if err := cmdSealPhase2([]string{
+	if err := sealPhase2([]string{
 		"--phase2", p2Step2,
 		"--srs", srsPath,
 		"--evals", evalsPath,
 		"--beacon-hex", testBeacon,
 		"--out-dir", outDir,
-	}); err != nil {
+	}, false); err != nil {
 		t.Fatalf("seal-phase2: %v", err)
 	}
 

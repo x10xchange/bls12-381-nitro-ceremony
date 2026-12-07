@@ -46,14 +46,14 @@ func testTranscriptReplay(t *testing.T, circuit, srs, evals, keys string, steps 
 	}
 	reject := func(t *testing.T, argv []string, want string) {
 		t.Helper()
-		if err := cmdVerifyTranscript(argv); err == nil || !strings.Contains(err.Error(), want) {
+		if err := verifyTranscript(argv, false); err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("want error containing %q, got %v", want, err)
 		}
 	}
 
 	writeList(steps)
 	valid := args()
-	if err := cmdVerifyTranscript(valid); err != nil {
+	if err := verifyTranscript(valid, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, flag := range []string{"--r1cs-sha256", "--srs-sha256", "--states-sha256"} {
