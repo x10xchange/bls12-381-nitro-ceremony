@@ -32,7 +32,7 @@ Key design properties:
 - **Defense-in-depth hardware entropy**: Inside the enclave, `entropy.go` installs a SHA-512 ratcheting extractor into `crypto/rand.Reader` (used by `gnark-crypto`'s `fr.Element.SetRandom()`) mixing **AWS Nitro Security Module (`/dev/nsm` `GetRandom`)** + **Linux OS CSPRNG** + **caller-supplied entropy**.
 - **O(1) extra memory streaming**: Multi-GB $2^{24}$ Phase-1/Phase-2 files stream directly over buffered `AF_VSOCK` (4 MiB buffers) without double-buffering in RAM. `output_sha256` is computed via a streaming `WriteTo(sha256)` pass before signing the Nitro attestation.
 - **Hardware-signed transcript binding**: Every Nitro contribution produces an AWS-signed COSE_Sign1 CBOR attestation document binding `PCR0`, caller `nonce`, `input_sha256`, `output_sha256`, `r1cs_sha256`, and `nsm_hardware_rng: true`.
-- **Single-shot memory scrubbing**: Enclave runs with `-oneshot=true` and exits immediately after one contribution so the AWS Nitro hypervisor scrubs all enclave memory.
+- **One-shot lifecycle**. With `-oneshot=true`, the enclave closes its listener on the first accepted connection and exits after that attempt. Handler failures return a nonzero exit status. Secret erasure relies on Nitro tearing down the enclave. The default socket limits are 30 seconds for the header, 2 minutes per payload I/O operation, 2 hours for upload and decoding, and 1 hour for sending the response. Error writes and the final socket drain each have a 5-second limit. Contribution computation, output hashing, and attestation run outside these socket deadlines.
 - **Zero SSH**: The EC2 parent host runs in an outbound-only security group with swap disabled, IMDSv2 required, encrypted GP3 EBS, and SSM Session Manager access only.
 
 ## Directory Layout
