@@ -14,6 +14,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/consensys/gnark-crypto/ecc"
@@ -302,7 +303,8 @@ func runEnclaveContribution(p enclaveContribParams) (*ContributionReceipt, error
 	if err != nil {
 		return nil, fmt.Errorf("dial enclave: %w", err)
 	}
-	defer conn.Close()
+	closeConn := sync.OnceFunc(func() { _ = conn.Close() })
+	defer closeConn()
 
 	br := bufio.NewReaderSize(conn, ioBufSize)
 	bw := bufio.NewWriterSize(conn, ioBufSize)
@@ -385,6 +387,10 @@ func runEnclaveContribution(p enclaveContribParams) (*ContributionReceipt, error
 		_ = os.Remove(tmpOut)
 		return nil, fmt.Errorf("truncated output stream: got %d, expected %d", copiedOut, resp.OutputBytes)
 	}
+	// Close the enclave connection as soon as all response bytes are received so
+	// a oneshot enclave observes peer EOF and exits immediately rather than
+	// waiting while the host runs verifyStepPair.
+	closeConn()
 	outputSHA := hex.EncodeToString(outHasher.Sum(nil))
 	if outputSHA != resp.OutputSHA256 {
 		_ = os.Remove(tmpOut)
