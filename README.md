@@ -190,12 +190,15 @@ Announce a future Ethereum block number or `drand` round **before** it is mined,
 
 ### 8. Independent Cross-Check & Teardown
 
-1. Cross-check the generated Solidity VK contract against `vk.bin`:
+1. From the settlement-service checkout used for the release, cross-check the sealed Solidity contract against `vk.bin`. The source unit is the contract's deployment path relative to `zkp/contracts`, even when reading the file directly from the ceremony output directory.
    ```bash
+   keys=/opt/bls-ceremony/work/final-keys
    python3 zkp-host/perp-prover/bls-wrap/verify-vk-sol.py \
-     final-keys/SP1Bls12381ProductionVerifier.sol \
-     --vk-bin final-keys/vk.bin
+     "$keys/SP1Bls12381ProductionVerifier.sol" \
+     --vk-bin "$keys/vk.bin" \
+     --source-unit src/verifier/SP1Bls12381ProductionVerifier.sol
    ```
+   To rehearse this check on a small five-public-input circuit, run `go -C ops/bls-ceremony/coordinator test -count=1 -v ./...` from the settlement-service checkout. For a standalone ceremony checkout, set `SETTLEMENT_SERVICE_ROOT` to the absolute path of the settlement-service checkout and run `go -C coordinator test -count=1 -v ./...`.
 2. Upload the full public transcript (`r1cs_sha256`, `eif-measurements.json`, all `receipt_*.json`, all `attestation_*.cbor`, beacon proof, `vk.bin`, `VERIFIER_HASH`, `SP1Bls12381ProductionVerifier.sol`) to S3 / GitHub.
 3. Destroy the temporary Nitro EC2 host(s):
    ```bash

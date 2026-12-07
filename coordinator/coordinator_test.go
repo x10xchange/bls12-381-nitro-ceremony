@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"math/big"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -132,7 +133,6 @@ func TestBellmanPhase1ImportAndFullPhase2Pipeline(t *testing.T) {
 		"--evals", evalsPath,
 		"--beacon-hex", "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
 		"--out-dir", outDir,
-		"--contract-name", "SP1Bls12381ProductionVerifier",
 	}); err != nil {
 		t.Fatalf("seal-phase2: %v", err)
 	}
@@ -146,13 +146,35 @@ func TestBellmanPhase1ImportAndFullPhase2Pipeline(t *testing.T) {
 	if _, err := readReaderFromFile(filepath.Join(outDir, "vk.bin"), vk); err != nil {
 		t.Fatalf("load vk: %v", err)
 	}
-	solBytes, err := os.ReadFile(filepath.Join(outDir, "SP1Bls12381ProductionVerifier.sol"))
+	const solName = "SP1Bls12381ProductionVerifier.sol"
+	solPath := filepath.Join(outDir, solName)
+	solBytes, err := os.ReadFile(solPath)
 	if err != nil {
 		t.Fatalf("read exported Solidity: %v", err)
 	}
-	if !bytes.Contains(solBytes, []byte("contract SP1Bls12381ProductionVerifier is SP1Bls12381Groth16Verifier")) {
+	const header = "/// @notice BLS12-381 verifying key constants inheriting the frozen SP1Bls12381Groth16Verifier.\n" +
+		"contract SP1Bls12381ProductionVerifier is SP1Bls12381Groth16Verifier {\n"
+	if !bytes.Contains(solBytes, []byte(header)) {
 		t.Fatalf("unexpected exported Solidity header:\n%s", string(solBytes[:min(len(solBytes), 300)]))
 	}
+	t.Run("SettlementReleaseChecker", func(t *testing.T) {
+		const checkerPath = "zkp-host/perp-prover/bls-wrap/verify-vk-sol.py"
+		root := os.Getenv("SETTLEMENT_SERVICE_ROOT")
+		if root == "" {
+			// In settlement-service this module lives at ops/bls-ceremony/coordinator.
+			root = "../../.."
+			if _, err := os.Stat(filepath.Join(root, "zkp-host")); os.IsNotExist(err) {
+				t.Skip("set SETTLEMENT_SERVICE_ROOT to run the release checker from a standalone checkout")
+			}
+		}
+		cmd := exec.Command("python3", filepath.Join(root, checkerPath), solPath,
+			"--vk-bin", filepath.Join(outDir, "vk.bin"), "--source-unit", "src/verifier/"+solName)
+		output, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("settlement release checker: %v\n%s", err, output)
+		}
+		t.Logf("%s", output)
+	})
 
 	// Secret = 7 -> 49 + 1 + 2 + 3 + 4 = 59
 	witness, err := frontend.NewWitness(&fivePublicInputCircuit{
