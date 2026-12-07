@@ -67,6 +67,8 @@ func main() {
 		err = cmdContributeLocal(args)
 	case "verify-chain":
 		err = cmdVerifyChain(args)
+	case "verify-transcript":
+		err = cmdVerifyTranscript(args)
 	case "seal-phase2":
 		err = cmdSealPhase2(args)
 	default:
@@ -91,6 +93,7 @@ Commands:
   contribute-enclave       Stream Phase 1 or Phase 2 into AWS Nitro Enclave over AF_VSOCK, verify & save attestation
   contribute-local         Perform a local/air-gapped Phase 1 or Phase 2 contribution and verify transition
   verify-chain             Verify cryptographic continuity across all Phase 1 or Phase 2 step files
+  verify-transcript        Independently replay Phase 2 and check the released proving and verifying keys
   seal-phase2              Apply public randomness beacon, emit pk.bin, vk.bin, and Solidity VK contract
 
 Note: To compile the frozen SP1 BLS12-381 wrap circuit into r1cs.bin on the SP1 build host,

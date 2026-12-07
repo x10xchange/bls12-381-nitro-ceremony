@@ -131,11 +131,15 @@ func TestBellmanPhase1ImportAndFullPhase2Pipeline(t *testing.T) {
 		"--phase2", p2Step2,
 		"--srs", srsPath,
 		"--evals", evalsPath,
-		"--beacon-hex", "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+		"--beacon-hex", testBeacon,
 		"--out-dir", outDir,
 	}); err != nil {
 		t.Fatalf("seal-phase2: %v", err)
 	}
+
+	t.Run("VerifyTranscript", func(t *testing.T) {
+		testTranscriptReplay(t, r1csPath, srsPath, evalsPath, outDir, []string{p2Step0, p2Step1, p2Step2})
+	})
 
 	// 3. Reload pk.bin and vk.bin from disk and prove + verify a real witness!
 	pk := groth16.NewProvingKey(ecc.BLS12_381)

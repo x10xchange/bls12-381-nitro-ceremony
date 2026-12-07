@@ -170,7 +170,17 @@ Record `R1CS_SHA256=$(sha256sum /opt/bls-ceremony/work/r1cs.bin | awk '{print $1
 
 ### 7. Verify Full Chain & Seal with Pre-Committed Public Beacon
 
-Announce a future Ethereum block number or `drand` round **before** it is mined, then seal once published:
+After the last contribution, write the ordered SHA-256 list from genesis through the agreed final state. Include each contributed file exactly once. The filenames in the list are relative to the list itself.
+
+```bash
+(
+  cd /opt/bls-ceremony/work || exit 1
+  sha256sum phase2_0000.bin phase2_0001.bin phase2_0002.bin > phase2.sha256 &&
+    sha256sum phase2.sha256
+)
+```
+
+Before the beacon is known, publish the list and its digest together with the chosen future Ethereum block or drand round. Contributors should confirm their input and output digests against that list. After the beacon is published, verify its source and record its raw value as hex (`BEACON_HEX`). From the ceremony repository, verify the transitions and seal the candidate keys:
 
 ```bash
 ./out/ceremony-cli verify-chain --phase phase2 \
@@ -182,7 +192,7 @@ Announce a future Ethereum block number or `drand` round **before** it is mined,
   --phase2 /opt/bls-ceremony/work/phase2_0002.bin \
   --srs /opt/bls-ceremony/work/phase1_srs.bin \
   --evals /opt/bls-ceremony/work/phase2_evals.bin \
-  --beacon-hex "<PRE_COMMITTED_DRAND_OR_ETH_BLOCK_HASH_HEX>" \
+  --beacon-hex "$BEACON_HEX" \
   --out-dir /opt/bls-ceremony/work/final-keys \
   --contract-name SP1Bls12381ProductionVerifier \
   --base-import ./SP1Bls12381Groth16Verifier.sol
@@ -190,7 +200,18 @@ Announce a future Ethereum block number or `drand` round **before** it is mined,
 
 ### 8. Independent Cross-Check & Teardown
 
-1. From the settlement-service checkout used for the release, cross-check the sealed Solidity contract against `vk.bin`. The source unit is the contract's deployment path relative to `zkp/contracts`, even when reading the file directly from the ceremony output directory.
+1. Replay the ceremony on an independent machine before accepting either key. Use the SHA-256 of an independently rebuilt SP1 `r1cs.bin` for `R1CS_SHA256`, the SHA-256 of the truncated SRS derived from an authenticated Filecoin accumulator for `SRS_SHA256`, and the pre-beacon publication for `STATES_SHA256`. Verify the beacon value against the announced round or block. Copy the transcript to a read-only directory on the verifier and run a reviewed build from the ceremony repository:
+
+   ```bash
+   CEREMONY_CLI="$PWD/out/ceremony-cli"
+   cd /opt/bls-ceremony/work
+   "$CEREMONY_CLI" verify-transcript \
+     --r1cs-sha256 "$R1CS_SHA256" --srs-sha256 "$SRS_SHA256" \
+     --states-sha256 "$STATES_SHA256" --beacon-hex "$BEACON_HEX"
+   ```
+
+   The default inputs are `r1cs.bin`, `phase1_srs.bin`, `phase2_evals.bin`, `phase2.sha256` and `final-keys/{pk,vk}.bin`. The command checks the SRS, regenerates the initial state and evaluations, verifies the ordered contributions, and seals with the supplied beacon. Success requires both released files to match the regenerated SHA-256 digests. Record both digests. Verify contributor identities, Nitro attestations and beacon evidence separately against the same archived state hashes.
+2. From the settlement-service checkout used for the release, cross-check the sealed Solidity contract against `vk.bin`. The source unit is the contract's deployment path relative to `zkp/contracts`, even when reading the file directly from the ceremony output directory.
    ```bash
    keys=/opt/bls-ceremony/work/final-keys
    python3 zkp-host/perp-prover/bls-wrap/verify-vk-sol.py \
@@ -199,8 +220,8 @@ Announce a future Ethereum block number or `drand` round **before** it is mined,
      --source-unit src/verifier/SP1Bls12381ProductionVerifier.sol
    ```
    To rehearse this check on a small five-public-input circuit, run `go -C ops/bls-ceremony/coordinator test -count=1 -v ./...` from the settlement-service checkout. For a standalone ceremony checkout, set `SETTLEMENT_SERVICE_ROOT` to the absolute path of the settlement-service checkout and run `go -C coordinator test -count=1 -v ./...`.
-2. Upload the full public transcript (`r1cs_sha256`, `eif-measurements.json`, all `receipt_*.json`, all `attestation_*.cbor`, beacon proof, `vk.bin`, `VERIFIER_HASH`, `SP1Bls12381ProductionVerifier.sol`) to S3 / GitHub.
-3. Destroy the temporary Nitro EC2 host(s):
+3. Publish retrievable copies of the replay inputs and outputs before teardown: the circuit/ceremony source revisions and build inputs, `r1cs.bin`, Phase 1 source and provenance record, `phase1_srs.bin`, `phase2_evals.bin`, `phase2.sha256` and every named state, receipts, image measurements and attestations, the pre-beacon commitment and beacon evidence, both key files and their verified digests, `VERIFIER_HASH`, and the Solidity subclass.
+4. Destroy the temporary Nitro EC2 host(s):
    ```bash
    cd terraform && terraform destroy ...
    ```
