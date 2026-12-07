@@ -39,7 +39,7 @@ Key design properties:
 
 - [`enclave/`](enclave/) — Reproducible Nitro Enclave Go contributor (`enclave-contributor`), `Dockerfile`, `build-eif.sh`, and unit tests.
 - [`coordinator/`](coordinator/) — Pure-Go (`CGO_ENABLED=0`) operator CLI (`ceremony-cli`) for Filecoin Phase-1 import, Phase-2 init, Nitro vsock streaming, local/air-gapped contributions, chain verification, and sealing.
-- [`sp1-r1cs/`](sp1-r1cs/) — Minimal helper run once on the SP1 build host (where `libsp1_recursion_gnark_ffi.a` exists) to export deterministic `r1cs.bin` for the frozen SP1 BLS12-381 wrap circuit (`15,973,406` constraints, domain $2^{24}$).
+- [`sp1-r1cs/`](sp1-r1cs/) — Go exporter for the frozen SP1 BLS12-381 wrap circuit (`15,973,406` constraints, domain $2^{24}$). It links against the pinned SP1 KoalaBear hint library.
 - [`terraform/`](terraform/) — Terraform stack provisioning the Nitro Enclave-enabled Amazon Linux 2023 EC2 host (`r7i.8xlarge`, 192 GiB enclave RAM / 24 enclave vCPUs), isolated VPC, IAM role, and versioned encrypted S3 bucket.
 - [`scripts/run-nitro-step.sh`](scripts/run-nitro-step.sh) — End-to-end Nitro step runner (launch enclave → stream → verify gnark proof → verify AWS Nitro attestation → terminate).
 - [`scripts/verify-attestation.py`](scripts/verify-attestation.py) — Standalone Python verifier for AWS Nitro COSE_Sign1 CBOR attestations against `AWS_NitroEnclaves_Root-G1`.
@@ -81,11 +81,12 @@ nitro-cli --version
 
 ### 2. Build the Reproducible Enclave EIF & Coordinator CLI
 
-On the Nitro host, clone this repository (no submodules required to build the enclave or coordinator):
+On the Nitro host, set `CEREMONY_REV` to the commit recorded by `git rev-parse HEAD:ops/bls-ceremony` in the reviewed settlement checkout. Build that revision:
 
 ```bash
 git clone https://github.com/x10xchange/bls12-381-nitro-ceremony.git /opt/bls-ceremony/repo
 cd /opt/bls-ceremony/repo
+git checkout --detach "${CEREMONY_REV:?set the reviewed ceremony commit}"
 
 # Build deterministic linux/amd64 EIF and record PCR0/PCR1/PCR2
 ./enclave/build-eif.sh
@@ -98,17 +99,23 @@ cd /opt/bls-ceremony/repo
 docker run --rm \
   -v "$PWD:/work" -w /work/coordinator \
   golang@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 \
-  sh -c 'GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -o /work/out/ceremony-cli .'
+  sh -c 'GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -mod=readonly -trimpath -o /work/out/ceremony-cli .'
 ```
 
 ### 3. Export Frozen SP1 BLS12-381 `r1cs.bin` (Once, on SP1 Build Host)
 
-On the machine that built the BLS12-381 SP1 wrap (`zkp-host/perp-prover/bls-wrap/wrap-dev`):
+On the Linux SP1 build host, start in the same pinned ceremony checkout. Build the Rust shared library from its SP1 submodule, then link the Go exporter with CGO enabled. The SP1 wrapper sets its linker flags only for its own process.
 
 ```bash
-git submodule update --init sp1
-cd sp1-r1cs
-go run . --witness-dir /path/to/wrapped-dir --out /tmp/r1cs.bin
+git submodule update --init -- sp1
+cargo_target=$(realpath -m "${CARGO_TARGET_DIR:-$PWD/sp1/target}")
+(cd sp1 && cargo rustc --release --locked --target-dir "$cargo_target" \
+  -p sp1-recursion-gnark-ffi --lib --crate-type cdylib)
+lib="$cargo_target/release"
+CGO_ENABLED=1 CGO_LDFLAGS="-L$lib -lsp1_recursion_gnark_ffi -Wl,-rpath,$lib" \
+  go -C sp1-r1cs build -mod=readonly -trimpath -o ../out/sp1-r1cs .
+
+./out/sp1-r1cs --witness-dir /path/to/wrapped-dir --out /tmp/r1cs.bin
 # Confirm: constraints=15973406, domain=2^24 (16777216)
 # Upload r1cs.bin + record its SHA-256 into your S3 ceremony bucket.
 ```

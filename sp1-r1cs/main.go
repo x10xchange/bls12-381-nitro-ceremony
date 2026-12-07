@@ -1,8 +1,8 @@
 // Compiles the frozen SP1 BLS12-381 wrap circuit into a deterministic gnark
 // r1cs.bin file for Phase-2 ceremony initialization.
 //
-// Run on the SP1 build host where `sp1/crates/recursion/gnark-ffi/bls12-381/wrap-dev`
-// has already built `libsp1_recursion_gnark_ffi.a` (or with CGO_LDFLAGS pointing to it).
+// On Linux, build and link the pinned SP1 Rust shared library as documented in
+// the ceremony runbook before running this exporter.
 package main
 
 import (
