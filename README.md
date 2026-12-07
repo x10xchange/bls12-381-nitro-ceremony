@@ -81,19 +81,29 @@ nitro-cli --version
 
 ### 2. Build the Reproducible Enclave EIF & Coordinator CLI
 
-On the Nitro host, clone this repository (no submodules required to build the enclave or coordinator):
+The [candidate build record](enclave/image-build.json) identifies the source revision, builder packages, executable digest and PCR0/1/2. Two clean Amazon Linux builders in separate availability zones reproduced these measurements. The EIF also includes build-specific metadata, so each build has its own file digest. Hardware attestation and one-shot teardown still require a Nitro rehearsal.
+
+Start in a checkout of the reviewed ceremony release. Copy the expected measurements from that release before switching to the image source revision. Use the reference record from the release reviewer for verification on a contribution host.
 
 ```bash
-git clone https://github.com/x10xchange/bls12-381-nitro-ceremony.git /opt/bls-ceremony/repo
-cd /opt/bls-ceremony/repo
-
-# Build deterministic linux/amd64 EIF and record PCR0/PCR1/PCR2
+set -euo pipefail
+repo=$(git rev-parse --show-toplevel)
+record="$repo/enclave/image-build.json"
+# Keep the reference outside the image build outputs.
+cp "$record" /opt/bls-ceremony/work/image-reference.json
+reference=/opt/bls-ceremony/work/image-reference.json
+src=$(jq -er '.source_revision' "$reference")
+git worktree add --detach /opt/bls-ceremony/image-source "$src"
+cd /opt/bls-ceremony/image-source
 ./enclave/build-eif.sh
-# Outputs:
-#   enclave/out/ceremony-enclave.eif
-#   enclave/out/eif-measurements.json   <-- publish PCR0 publicly!
-#   enclave/out/enclave-contributor.amd64
+printf '%s  %s\n' "$(jq -er '.binary_sha256' "$reference")" enclave/out/enclave-contributor.amd64 | sha256sum --check -
+jq -e --slurpfile ref "$reference" '.Measurements == $ref[0].Measurements' enclave/out/eif-measurements.json
+cd "$repo"
+```
 
+The build script uses committed source from its checkout. It starts a fresh digest-pinned BuildKit builder, exports and loads a timestamp-normalized image archive, and checks the Nitro CLI and boot files before packaging the EIF. The builder needs Docker access, Git, and enough temporary space for the build. Use `--docker-only` to check the executable on a machine without Nitro tooling.
+
+```bash
 # Build pure-Go coordinator CLI (inside pinned Go 1.26 container or native Go 1.26)
 docker run --rm \
   -v "$PWD:/work" -w /work/coordinator \
@@ -142,10 +152,12 @@ Record `R1CS_SHA256=$(sha256sum /opt/bls-ceremony/work/r1cs.bin | awk '{print $1
 
 **AWS Nitro Enclave step (repeat in a second AWS region for hardware/region diversity):**
 
+For a production contribution, the release reviewer must approve the reference measurements used for the hardware rehearsal. The candidate build record alone records reproducibility.
+
 ```bash
 ./scripts/run-nitro-step.sh \
-  --eif enclave/out/ceremony-enclave.eif \
-  --measurements enclave/out/eif-measurements.json \
+  --eif /opt/bls-ceremony/image-source/enclave/out/ceremony-enclave.eif \
+  --measurements /opt/bls-ceremony/work/image-reference.json \
   --ceremony-cli out/ceremony-cli \
   --phase phase2 \
   --in /opt/bls-ceremony/work/phase2_0000.bin \
