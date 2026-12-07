@@ -133,16 +133,18 @@ Transfer the verified `$wrap_work/r1cs.bin` to the ceremony host as `/opt/bls-ce
 
 ### 4. Import & Cryptographically Verify Filecoin Public Phase 1 ($2^{27} \to 2^{24}$)
 
-On the Nitro host (supports local file or HTTP Range URL — fetches only the 5 exact slices needed for $2^{24}$, ~9.6 GB instead of 77 GB, and checks every point's subgroup membership + randomized multi-pairing equations):
+Filecoin identifies `challenge_19` as the final monomial accumulator. Golem Factory signed the BLAKE2b-512 digest of the complete decompressed file (77,309,411,488 bytes). Its IPFS file CID is `QmaPEHMKooHQLQ85HWbT2Lb9xDjojxadYavL6ggCxZyATY`. [Filecoin ceremony record](https://github.com/filecoin-project/phase2-attestations/blob/6ac8deac2e817f182628d1cd15ff2f525f44fc6b/README.md#phase1) · [Signed digest](https://github.com/arielgabizon/perpetualpowersoftau/tree/b6c79904b0e8d535df6410027bc7ed7daf9f441b/0018_GolemFactory_response) · [Archived file listing](https://web.archive.org/web/20260212000631/https://trusted-setup.filecoin.io/phase1/)
+
+Obtain the complete `challenge_19` from Filecoin or a mirror. Run the production importer on a machine with space for the input, about 9 GiB of scratch, and the serialized SRS. It hashes every byte against the signed digest compiled into the CLI, retains the five table prefixes from that same stream, and checks the points and pairing relations before writing the output.
 
 ```bash
-./out/ceremony-cli import-filecoin-phase1 \
-  --source <LOCAL_PATH_OR_HTTPS_URL_TO_FILECOIN_PHASE1_ACCUMULATOR> \
-  --source-power 27 \
-  --target-power 24 \
-  --header-bytes 64 \
+set -euo pipefail
+./out/ceremony-cli import-filecoin-challenge19 \
+  --source /path/to/challenge_19 \
   --out /opt/bls-ceremony/work/phase1_srs.bin
 ```
+
+Archive the input provenance and the SHA-256 printed for `phase1_srs.bin`. Independently repeat the import and compare the two output digests. Set `SRS_SHA256` to the agreed value before initialization and transcript replay.
 
 ### 5. Initialize Phase 2
 
@@ -152,6 +154,7 @@ On the ceremony host, verify the transferred circuit against the same approved f
 set -euo pipefail
 R1CS_SHA256=$(jq -er '.r1cs_sha256' sp1-r1cs/freeze.json)
 printf '%s  %s\n' "$R1CS_SHA256" /opt/bls-ceremony/work/r1cs.bin | sha256sum --check -
+printf '%s  %s\n' "${SRS_SHA256:?set to independently reproduced SRS digest}" /opt/bls-ceremony/work/phase1_srs.bin | sha256sum --check -
 ./out/ceremony-cli init-phase2 \
   --r1cs /opt/bls-ceremony/work/r1cs.bin \
   --srs /opt/bls-ceremony/work/phase1_srs.bin \

@@ -53,6 +53,8 @@ func main() {
 
 	var err error
 	switch sub {
+	case "import-filecoin-challenge19":
+		err = cmdImportChallenge19(args)
 	case "import-filecoin-phase1":
 		err = cmdImportFilecoinPhase1(args)
 	case "init-phase1":
@@ -86,7 +88,8 @@ func usage() {
 	fmt.Fprintln(os.Stderr, `usage: ceremony-cli <command> [flags]
 
 Commands:
-  import-filecoin-phase1   Import & verify Filecoin/Bellman BLS12-381 Phase 1 accumulator into SrsCommons
+  import-filecoin-challenge19  Authenticate the final Filecoin challenge and derive the frozen circuit's SRS
+  import-filecoin-phase1       Generic Bellman import with mathematical checks only by default
   init-phase1              Initialize a native gnark Phase 1 state (power of 2)
   seal-phase1              Seal a native gnark Phase 1 chain with a public beacon into SrsCommons
   init-phase2              Initialize Phase 2 state + evaluations from r1cs.bin and SrsCommons
