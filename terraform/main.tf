@@ -17,8 +17,12 @@ data "aws_availability_zones" "available" {
   state = "available"
 }
 
-data "aws_ssm_parameter" "al2023_x86_64" {
-  name = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"
+data "aws_ami" "ceremony" {
+  owners = ["amazon"]
+  filter {
+    name   = "name"
+    values = ["al2023-ami-2023.12.20261204.0-kernel-6.18-x86_64"]
+  }
 }
 
 locals {
@@ -166,7 +170,7 @@ resource "aws_iam_instance_profile" "ceremony_host" {
 # --- Nitro Enclave-enabled EC2 host (Amazon Linux 2023) ---
 
 resource "aws_instance" "ceremony_host" {
-  ami                    = data.aws_ssm_parameter.al2023_x86_64.value
+  ami                    = data.aws_ami.ceremony.id
   instance_type          = var.instance_type
   subnet_id              = aws_subnet.ceremony.id
   vpc_security_group_ids = [aws_security_group.ceremony_host.id]

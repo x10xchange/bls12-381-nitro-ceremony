@@ -1,67 +1,57 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Builds the reproducible Docker image and AWS Nitro Enclave Image Format (.eif)
-# file, recording PCR0 / PCR1 / PCR2 measurements for public verification.
-#
-# Run on the Nitro EC2 host (Amazon Linux 2023 with nitro-cli + docker installed),
-# or pass --docker-only locally to verify the static Go binary build.
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+out_dir=${OUT_DIR:-$script_dir/out}
+image_tag=${IMAGE_TAG:-x10-bls-ceremony-enclave:v1}
+case "${1:-}" in
+  "") docker_only=false ;;
+  --docker-only) docker_only=true ;;
+  *) echo "usage: $0 [--docker-only]" >&2; exit 2 ;;
+esac
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-OUT_DIR="${OUT_DIR:-$SCRIPT_DIR/out}"
-IMAGE_TAG="${IMAGE_TAG:-x10-bls-ceremony-enclave:v1}"
-DOCKER_ONLY=false
-
-if [[ "${1:-}" == "--docker-only" ]]; then
-  DOCKER_ONLY=true
+revision=$(git -C "$script_dir" rev-parse HEAD)
+prefix=$(git -C "$script_dir" rev-parse --show-prefix)
+mkdir -p "$out_dir"
+work=$(mktemp -d)
+builder=""
+container=""
+cleanup() {
+  if [[ -n "$container" ]]; then docker rm -f "$container" >/dev/null || true; fi
+  if [[ -n "$builder" ]]; then docker buildx rm "$builder" >/dev/null || true; fi
+  rm -rf -- "$work"
+}
+trap cleanup EXIT
+mkdir "$work/context" "$work/result"
+# Build only the tracked enclave source at this revision.
+git -C "$(git -C "$script_dir" rev-parse --show-toplevel)" archive "$revision:${prefix%/}" | tar -x -C "$work/context"
+if ! "$docker_only"; then
+  sha256sum --check "$work/context/nitro-tools.sha256"
 fi
 
-mkdir -p "$OUT_DIR"
-
+echo "Building linux/amd64 enclave from $revision"
+builder=$(docker buildx create --driver docker-container \
+  --driver-opt image=moby/buildkit@sha256:c457984bd29f04d6acc90c8d9e717afe3922ae14665f3187e0096976fe37b1c8)
 export SOURCE_DATE_EPOCH=0
-
-echo "==> Building reproducible linux/amd64 enclave Docker image: $IMAGE_TAG"
-docker buildx build \
-  --platform linux/amd64 \
-  --provenance=false \
-  --sbom=false \
-  --output "type=docker,rewrite-timestamp=true,name=$IMAGE_TAG" \
-  -f "$SCRIPT_DIR/Dockerfile" \
-  "$SCRIPT_DIR"
-
-IMAGE_ID="$(docker image inspect --format '{{.Id}}' "$IMAGE_TAG")"
-echo "==> Built Docker image ID: $IMAGE_ID"
-
-# Extract binary SHA-256 for independent cross-check.
-CID="$(docker create --platform linux/amd64 "$IMAGE_TAG")"
-trap 'docker rm -f "$CID" >/dev/null 2>&1 || true' EXIT
-docker cp "$CID:/enclave-contributor" "$OUT_DIR/enclave-contributor.amd64"
-docker rm -f "$CID" >/dev/null 2>&1 || true
-trap - EXIT
-
-BIN_SHA256="$(sha256sum "$OUT_DIR/enclave-contributor.amd64" | awk '{print $1}')"
-echo "==> Static binary SHA-256: $BIN_SHA256"
-
-if [[ "$DOCKER_ONLY" == "true" ]]; then
-  echo "==> --docker-only set; skipping nitro-cli build-enclave."
-  exit 0
+docker buildx build --builder "$builder" --platform linux/amd64 \
+  --provenance=false --sbom=false --build-arg SOURCE_DATE_EPOCH=0 \
+  --tag "$image_tag" --output "type=docker,dest=$work/image.tar,rewrite-timestamp=true" \
+  "$work/context"
+docker load --input "$work/image.tar"
+container=$(docker create --platform linux/amd64 "$image_tag")
+docker cp "$container:/enclave-contributor" "$work/result/enclave-contributor.amd64"
+if ! "$docker_only"; then
+  export NITRO_CLI_BLOBS=/usr/share/nitro_enclaves/blobs
+  export NITRO_CLI_ARTIFACTS="$work/nitro-artifacts"
+  /usr/bin/nitro-cli build-enclave --docker-uri "$image_tag" \
+    --output-file "$work/result/ceremony-enclave.eif" > "$work/result/eif-measurements.json"
+  /usr/bin/nitro-cli describe-eif --eif-path "$work/result/ceremony-enclave.eif" > "$work/description.json"
+  jq -e --slurpfile built "$work/result/eif-measurements.json" '
+    .EifVersion == 4 and .CheckCRC == true and .IsSigned == false and .Measurements == $built[0].Measurements and
+    (.Measurements | .HashAlgorithm == "Sha512_48 { .. }" and
+      ([.PCR0, .PCR1, .PCR2] | all(type == "string" and test("^[0-9a-f]{96}$") and test("[1-9a-f]"))))
+  ' "$work/description.json" >/dev/null
+  cat "$work/result/eif-measurements.json"
 fi
-
-if ! command -v nitro-cli >/dev/null 2>&1; then
-  echo "error: nitro-cli not found (run on Amazon Linux 2023 Nitro host, or pass --docker-only)" >&2
-  exit 1
-fi
-
-EIF_PATH="$OUT_DIR/ceremony-enclave.eif"
-MEASUREMENTS_PATH="$OUT_DIR/eif-measurements.json"
-
-echo "==> Building AWS Nitro EIF: $EIF_PATH"
-nitro-cli build-enclave \
-  --docker-uri "$IMAGE_TAG" \
-  --output-file "$EIF_PATH" \
-  > "$MEASUREMENTS_PATH"
-
-EIF_SHA256="$(sha256sum "$EIF_PATH" | awk '{print $1}')"
-echo "==> Built EIF SHA-256: $EIF_SHA256"
-echo "==> Measurements ($MEASUREMENTS_PATH):"
-cat "$MEASUREMENTS_PATH"
+(cd "$work/result" && sha256sum *)
+mv "$work/result/"* "$out_dir/"

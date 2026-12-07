@@ -9,11 +9,10 @@ exec > >(tee /var/log/bls-ceremony-bootstrap.log) 2>&1
 swapoff -a || true
 sed -i '/\sswap\s/d' /etc/fstab || true
 
-dnf update -y -q
-dnf install -y -q \
-  aws-nitro-enclaves-cli \
-  aws-nitro-enclaves-cli-devel \
-  docker \
+dnf --releasever=2023.12.20261204 install -y -q \
+  aws-nitro-enclaves-cli-1.5.3-0.amzn2023.x86_64 \
+  aws-nitro-enclaves-cli-devel-1.5.3-0.amzn2023.x86_64 \
+  docker-25.0.18-1.amzn2023.0.4.x86_64 \
   git \
   jq \
   python3 \
