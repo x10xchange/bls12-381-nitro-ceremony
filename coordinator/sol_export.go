@@ -87,7 +87,7 @@ func renderVkOnlyContract(gnarkSolidity string, digest []byte, importPath, contr
 	fmt.Fprintf(&b, "// SPDX-License-Identifier: Apache-2.0\n")
 	fmt.Fprintf(&b, "pragma solidity ^0.8.20;\n\n")
 	fmt.Fprintf(&b, "import {SP1Bls12381Groth16Verifier} from %q;\n\n", importPath)
-	fmt.Fprintf(&b, "/// @notice Production BLS12-381 verifying key constants inheriting the frozen SP1Bls12381Groth16Verifier.\n")
+	fmt.Fprintf(&b, "/// @notice BLS12-381 verifying key constants inheriting the frozen SP1Bls12381Groth16Verifier.\n")
 	fmt.Fprintf(&b, "contract %s is SP1Bls12381Groth16Verifier {\n", contractName)
 	fmt.Fprintf(&b, "    function VERIFIER_HASH() public pure override returns (bytes32) {\n")
 	fmt.Fprintf(&b, "        return 0x%x;\n", digest)
