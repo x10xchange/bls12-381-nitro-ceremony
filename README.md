@@ -11,8 +11,8 @@ Reproducible, hardware-attested AWS Nitro Enclave infrastructure and coordinator
        [ init-phase2 ]  (r1cs.bin + phase1_srs.bin -> phase2_0000.bin + phase2_evals.bin)
                   │
                   ▼
-       Eight sequential, one-shot Nitro enclaves running the same EIF.
-       Each verifies the preceding attestations against its own PCR0.
+       Eight one-shot enclaves on four EC2 parents across at least three AZs.
+       All use one EIF. Each pair of steps is assigned to a specific parent.
                   │
                   ▼
        [ seal-phase2 ]  (pre-committed drand / future ETH block hash beacon)
@@ -45,9 +45,10 @@ Key design properties:
 
 ### 1. Provision the AWS Nitro Enclave Host(s)
 
-Deploy in 1–2 distinct AWS regions (e.g., `us-east-1` and `eu-central-1`):
+Terraform provisions four Nitro-capable EC2 instances in one region. By default hosts A and D share a zone, with B and C in two other zones. Set `host_zones` to four ordered AZ names to choose another allocation.
 
 ```bash
+export AWS_REGION=us-east-1
 cd terraform
 terraform init
 terraform apply \
@@ -60,10 +61,11 @@ terraform apply \
 
 *(For a quick small-circuit dry run before the real $2^{24}$ ceremony, you can use `instance_type=m7i.2xlarge`, `enclave_memory_mib=16384`, `enclave_cpu_count=4`.)*
 
-Connect via SSM Session Manager (no SSH key needed):
+Record the four IDs in order and connect to each host via SSM. Run the setup checks below on each parent.
 
 ```bash
-$(terraform output -raw ssm_command)
+mapfile -t HOST_IDS < <(terraform output -json host_ids | jq -r '.[]')
+aws ssm start-session --region "$AWS_REGION" --target "${HOST_IDS[0]}"
 ```
 
 Verify bootstrap finished cleanly on the host:
@@ -158,18 +160,33 @@ Independently reproduce the genesis and circuit digests. Create one public polic
 ```bash
 work=/opt/bls-ceremony/work
 export CEREMONY_POLICY="$work/ceremony-policy.json"
-jq --arg id "$(openssl rand -hex 32)" \
-  '{ceremony_id:$id, genesis_sha256:.outputs["phase2_0000.bin"].sha256, r1cs_sha256:.inputs_sha256["r1cs.bin"]}' \
+# HOST_IDS is the Terraform output above, in A/B/C/D order.
+scripts/host-roster.py --region "$AWS_REGION" "${HOST_IDS[@]}" > "$work/hosts.json"
+jq --slurpfile roster "$work/hosts.json" --arg id "$(openssl rand -hex 32)" \
+  '{ceremony_id:$id, genesis_sha256:.outputs["phase2_0000.bin"].sha256, r1cs_sha256:.inputs_sha256["r1cs.bin"], hosts:$roster[0]}' \
   "$work/genesis.json" > "$CEREMONY_POLICY"
 ```
 
+Before approving the image, the release reviewer independently queries EC2 using read-only credentials and compares the resulting ordered roster with the policy:
+
+```bash
+scripts/host-roster.py --region "$AWS_REGION" "${HOST_IDS[@]}" > "$work/hosts-review.json"
+jq -e --slurpfile reviewed "$work/hosts-review.json" '.hosts == $reviewed[0]' "$CEREMONY_POLICY"
+```
+
+Archive the reviewed roster with the build record. Nitro signs PCR4, derived from the EC2 instance ID. EC2 supplies the mapping to a stable Availability Zone ID. A replacement instance requires a new approved roster, image and run. [AWS PCR4 documentation](https://docs.aws.amazon.com/enclaves/latest/user/set-up-attestation.html#PCR4) · [AWS Availability Zone IDs](https://docs.aws.amazon.com/global-infrastructure/latest/regions/az-ids.html)
+
 On both builders, check out the same reviewed commit, set `CEREMONY_POLICY` to the agreed file, and run `./enclave/build-eif.sh`. Compare the binary and PCR0/1/2, then record the approved measurements in `$work/image-reference.json`. The policy is embedded in the binary. The expected PCR0 comes from locked register zero of the local NSM inside each enclave and from the independent build record on the verifier.
 
-Each step launches a fresh one-shot enclave from this EIF. Step 1 hashes the incoming state and requires the approved genesis. Steps 2–8 verify all earlier AWS-signed documents, including the ceremony ID, step numbers, state digests, predecessor document hashes, and distinct module IDs. The host supplies the archived documents and the previous state. The enclave checks that the received bytes match the authenticated tip before drawing its contribution secret.
+Each step launches a fresh one-shot enclave from this EIF. Step 1 hashes the incoming state and requires the approved genesis. Steps 2–8 verify all earlier AWS-signed documents, including the ceremony ID, step numbers, state digests, predecessor document hashes, and distinct module IDs. The host supplies the archived documents and the previous state. The enclave checks that the received bytes match the authenticated tip before drawing its contribution secret. It also checks its own locked PCR4 against the scheduled parent and verifies the signed PCR4 on every preceding step.
 
 ```bash
 set -euo pipefail
-for step in {1..8}; do
+# Execute on each assigned host, setting HOST_SLOT to 1 (A), 2 (B), 3 (C), or 4 (D).
+: "${HOST_SLOT:?set to the assigned host slot}"
+[[ "$HOST_SLOT" =~ ^[1-4]$ ]]
+first=$((2*HOST_SLOT-1))
+for step in "$first" "$((first+1))"; do
   prev=$(printf '%04d' "$((step-1))")
   next=$(printf '%04d' "$step")
   ./scripts/run-nitro-step.sh \
@@ -181,7 +198,7 @@ for step in {1..8}; do
 done
 ```
 
-Distinct signed module IDs establish eight enclave launches. The policy permits the same AWS account, operator, and parent machine for multiple launches. All eight rely on the same measured program and AWS Nitro. A coordinator can start competing branches from an earlier valid state. Publish the selected tip and ordered transcript before the beacon.
+A runs steps 1–2, B runs 3–4, C runs 5–6, and D runs 7–8. After each pair, archive both states, receipts and attestations. Transfer the latest state and every preceding attestation to the next host's work directory alongside the same EIF, approved policy, and measurement record. Keep all nine states for independent replay. The final verifier requires eight distinct module IDs and checks each signed parent PCR4 against its assigned slot. All eight rely on the same measured program and AWS Nitro. A coordinator can start competing branches from an earlier valid state. Publish the selected tip and ordered transcript before the beacon.
 
 ### 7. Verify Full Chain & Seal with Pre-Committed Public Beacon
 

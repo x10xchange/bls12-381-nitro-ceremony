@@ -49,7 +49,7 @@ variable "vpc_cidr" {
 }
 
 variable "availability_zone" {
-  description = "Optional availability zone (defaults to first available AZ in region)"
+  description = "Optional first host placement for automatic 3-AZ allocation"
   type        = string
   default     = ""
 }
@@ -58,4 +58,14 @@ variable "existing_s3_bucket" {
   description = "Optional existing S3 bucket name for ceremony artifacts/attestations (if empty, Terraform creates a new bucket)"
   type        = string
   default     = ""
+}
+
+variable "host_zones" {
+  description = "Optional four ordered AZ names for this region. Each host performs two consecutive steps."
+  type        = list(string)
+  default     = []
+  validation {
+    condition     = length(var.host_zones) == 0 || (length(var.host_zones) == 4 && length(distinct(var.host_zones)) >= 3)
+    error_message = "Specify four host zones spanning at least three distinct AZs."
+  }
 }

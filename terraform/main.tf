@@ -15,6 +15,10 @@ provider "aws" {
 
 data "aws_availability_zones" "available" {
   state = "available"
+  filter {
+    name   = "zone-type"
+    values = ["availability-zone"]
+  }
 }
 
 data "aws_ami" "ceremony" {
@@ -26,7 +30,11 @@ data "aws_ami" "ceremony" {
 }
 
 locals {
-  az             = var.availability_zone != "" ? var.availability_zone : data.aws_availability_zones.available.names[0]
+  # Retain the original first host's zone on upgrade. Place hosts B and C
+  # in distinct other zones and D in the first zone by default.
+  first_zone     = var.availability_zone != "" ? var.availability_zone : data.aws_availability_zones.available.names[0]
+  other_zones    = [for z in data.aws_availability_zones.available.names : z if z != local.first_zone]
+  host_zones     = length(var.host_zones) > 0 ? var.host_zones : concat([local.first_zone], slice(local.other_zones, 0, min(2, length(local.other_zones))), [local.first_zone])
   create_bucket  = var.existing_s3_bucket == ""
   artifacts_name = local.create_bucket ? aws_s3_bucket.artifacts[0].id : var.existing_s3_bucket
   artifacts_arn  = local.create_bucket ? aws_s3_bucket.artifacts[0].arn : "arn:aws:s3:::${var.existing_s3_bucket}"
@@ -50,10 +58,30 @@ resource "aws_internet_gateway" "ceremony" {
   tags   = merge(local.common_tags, { Name = "${var.name_prefix}-igw" })
 }
 
+moved {
+  from = aws_subnet.ceremony
+  to   = aws_subnet.ceremony[0]
+}
+moved {
+  from = aws_route_table_association.ceremony
+  to   = aws_route_table_association.ceremony[0]
+}
+moved {
+  from = aws_instance.ceremony_host
+  to   = aws_instance.ceremony_host[0]
+}
+
 resource "aws_subnet" "ceremony" {
+  count = 4
+  lifecycle {
+    precondition {
+      condition     = length(local.host_zones) == 4 && alltrue([for z in local.host_zones : contains(data.aws_availability_zones.available.names, z)])
+      error_message = "Select four placements in at least three available standard AZs."
+    }
+  }
   vpc_id                  = aws_vpc.ceremony.id
-  cidr_block              = cidrsubnet(var.vpc_cidr, 4, 0)
-  availability_zone       = local.az
+  cidr_block              = cidrsubnet(var.vpc_cidr, 4, count.index)
+  availability_zone       = try(local.host_zones[count.index], null)
   map_public_ip_on_launch = true
   tags                    = merge(local.common_tags, { Name = "${var.name_prefix}-subnet" })
 }
@@ -68,7 +96,8 @@ resource "aws_route_table" "ceremony" {
 }
 
 resource "aws_route_table_association" "ceremony" {
-  subnet_id      = aws_subnet.ceremony.id
+  count          = 4
+  subnet_id      = aws_subnet.ceremony[count.index].id
   route_table_id = aws_route_table.ceremony.id
 }
 
@@ -170,9 +199,10 @@ resource "aws_iam_instance_profile" "ceremony_host" {
 # --- Nitro Enclave-enabled EC2 host (Amazon Linux 2023) ---
 
 resource "aws_instance" "ceremony_host" {
+  count                  = 4
   ami                    = data.aws_ami.ceremony.id
   instance_type          = var.instance_type
-  subnet_id              = aws_subnet.ceremony.id
+  subnet_id              = aws_subnet.ceremony[count.index].id
   vpc_security_group_ids = [aws_security_group.ceremony_host.id]
   iam_instance_profile   = aws_iam_instance_profile.ceremony_host.name
 
@@ -201,5 +231,5 @@ resource "aws_instance" "ceremony_host" {
     artifacts_bucket   = local.artifacts_name
   })
 
-  tags = merge(local.common_tags, { Name = "${var.name_prefix}-host-${var.region}" })
+  tags = merge(local.common_tags, { Name = "${var.name_prefix}-host-${var.region}-${count.index + 1}" })
 }

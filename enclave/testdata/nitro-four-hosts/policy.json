@@ -1,0 +1,23 @@
+{
+  "ceremony_id": "ef3ecbaea113eb53195107c47a4f190cf8da24a2d2e47cabbe5f69e8478415e8",
+  "genesis_sha256": "1cd5a0a8aa03157dd425d2a39cd4ee06d28d814453612c029db378d96a9dfc5e",
+  "r1cs_sha256": "8bdeb3bb461ccb95aad95a07d52930f199ebbb63d7f1e1c039252fb87f8bde24",
+  "hosts": [
+    {
+      "instance_id": "i-0b914d859e89cee4c",
+      "zone_id": "use1-az1"
+    },
+    {
+      "instance_id": "i-0b9ec3ee53aadc0ab",
+      "zone_id": "use1-az2"
+    },
+    {
+      "instance_id": "i-0b57b5182efa3853a",
+      "zone_id": "use1-az4"
+    },
+    {
+      "instance_id": "i-085aaa6a33527e1a5",
+      "zone_id": "use1-az1"
+    }
+  ]
+}

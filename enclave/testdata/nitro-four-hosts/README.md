@@ -1,0 +1,1 @@
+Public signed Nitro documents from the disposable four-host rehearsal. The roster was queried from EC2 in us-east-1. Hosts A and D shared use1-az1, B ran in use1-az2 and C ran in use1-az4. Each parent contributed twice with the same measured image.

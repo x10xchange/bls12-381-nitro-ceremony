@@ -139,7 +139,7 @@ func TestBellmanPhase1ImportAndFullPhase2Pipeline(t *testing.T) {
 	}
 
 	t.Run("SealRejectsLocalContributions", func(t *testing.T) {
-		dir := filepath.Join("..", "enclave", "testdata", "nitro-eight")
+		dir := filepath.Join("..", "enclave", "testdata", "nitro-four-hosts")
 		pcr, err := os.ReadFile(filepath.Join(dir, "pcr0.txt"))
 		if err != nil {
 			t.Fatal(err)
