@@ -11,7 +11,7 @@ import (
 )
 
 type enclaveBackend interface {
-	ChainPolicy() (*protocol.Ceremony, string)
+	ChainPolicy() (*protocol.Ceremony, string, string)
 	Listen(listenAddr string, vsockPort uint32) (net.Listener, error)
 	HardwareEntropy() io.Reader
 	IsHardwareNSM() bool
@@ -52,4 +52,4 @@ func (b *devBackend) Close() error {
 	return nil
 }
 
-func (*devBackend) ChainPolicy() (*protocol.Ceremony, string) { return nil, "" }
+func (*devBackend) ChainPolicy() (*protocol.Ceremony, string, string) { return nil, "", "" }

@@ -3,6 +3,8 @@
 package main
 
 import (
+	"bytes"
+	"crypto/sha512"
 	"fmt"
 	"github.com/x10xchange/bls12-381-nitro-ceremony/enclave/protocol"
 	"io"
@@ -15,7 +17,7 @@ import (
 )
 
 type enclaveBackend interface {
-	ChainPolicy() (*protocol.Ceremony, string)
+	ChainPolicy() (*protocol.Ceremony, string, string)
 	Listen(listenAddr string, vsockPort uint32) (net.Listener, error)
 	HardwareEntropy() io.Reader
 	IsHardwareNSM() bool
@@ -24,9 +26,9 @@ type enclaveBackend interface {
 }
 
 type nitroBackend struct {
-	policy protocol.Ceremony
-	pcr0   string
-	sess   *nsm.Session
+	policy     protocol.Ceremony
+	pcr0, pcr4 string
+	sess       *nsm.Session
 }
 
 func openBackend() (enclaveBackend, error) {
@@ -46,21 +48,28 @@ func openBackend() (enclaveBackend, error) {
 		sess.Close()
 		return nil, err
 	}
-	res, err := sess.Send(&request.DescribePCR{Index: 0})
+	pcr0, err := lockedPCR(sess, 0)
 	if err != nil {
 		sess.Close()
 		return nil, err
 	}
-	if res.DescribePCR == nil || !res.DescribePCR.Lock {
-		sess.Close()
-		return nil, fmt.Errorf("NSM PCR0 unavailable or unlocked")
-	}
-	pcr0 := fmt.Sprintf("%x", res.DescribePCR.Data)
-	if _, err := policy.VerifyHistory(nil, pcr0); err != nil {
+	pcr4, err := lockedPCR(sess, 4)
+	if err != nil {
 		sess.Close()
 		return nil, err
 	}
-	return &nitroBackend{sess: sess, policy: policy, pcr0: pcr0}, nil
+	return &nitroBackend{sess: sess, policy: policy, pcr0: pcr0, pcr4: pcr4}, nil
+}
+
+func lockedPCR(sess *nsm.Session, index uint16) (string, error) {
+	res, err := sess.Send(&request.DescribePCR{Index: index})
+	if err != nil {
+		return "", err
+	}
+	if res.DescribePCR == nil || !res.DescribePCR.Lock || len(res.DescribePCR.Data) != sha512.Size384 || bytes.Equal(res.DescribePCR.Data, make([]byte, sha512.Size384)) {
+		return "", fmt.Errorf("NSM PCR%d missing, unlocked or invalid", index)
+	}
+	return fmt.Sprintf("%x", res.DescribePCR.Data), nil
 }
 
 func (b *nitroBackend) Listen(_ string, vsockPort uint32) (net.Listener, error) {
@@ -105,4 +114,6 @@ func (b *nitroBackend) Close() error {
 	return nil
 }
 
-func (b *nitroBackend) ChainPolicy() (*protocol.Ceremony, string) { return &b.policy, b.pcr0 }
+func (b *nitroBackend) ChainPolicy() (*protocol.Ceremony, string, string) {
+	return &b.policy, b.pcr0, b.pcr4
+}

@@ -235,4 +235,4 @@ func TestEndToEndEnclavePhase1AndPhase2Ceremony(t *testing.T) {
 	}
 }
 
-func (*mockNSMBackend) ChainPolicy() (*protocol.Ceremony, string) { return nil, "" }
+func (*mockNSMBackend) ChainPolicy() (*protocol.Ceremony, string, string) { return nil, "", "" }

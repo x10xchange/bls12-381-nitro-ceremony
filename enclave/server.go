@@ -348,13 +348,13 @@ func (s *ceremonyServer) handleConn(conn net.Conn) error {
 
 	inputSHA := hex.EncodeToString(inputHasher.Sum(nil))
 	userData := protocol.AttestationUserData{Protocol: protocol.ProtocolVersion, Phase: req.Phase, R1CSSHA256: req.R1CSSHA256}
-	if policy, pcr0 := s.backend.ChainPolicy(); policy != nil {
+	if policy, pcr0, pcr4 := s.backend.ChainPolicy(); policy != nil {
 		if req.Phase != protocol.Phase2 || req.R1CSSHA256 != policy.Circuit || len(nonceBytes) != 32 {
 			err := fmt.Errorf("expected approved Phase 2 circuit and 32-byte nonce")
 			sendErr(err)
 			return err
 		}
-		userData, err = policy.Next(req.History, pcr0, inputSHA)
+		userData, err = policy.Next(req.History, pcr0, pcr4, inputSHA)
 		if err != nil {
 			sendErr(err)
 			return err

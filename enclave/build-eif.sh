@@ -28,8 +28,11 @@ git -C "$(git -C "$script_dir" rev-parse --show-toplevel)" archive "$revision:${
 # Embed the reviewed public run policy in the measured binary. Canonicalize it
 # so file formatting on independent builders cannot change the measurement.
 jq -ceS '
-  select(keys == ["ceremony_id","genesis_sha256","r1cs_sha256"])
-  | select(all(.[]; type=="string" and test("^[0-9a-f]{64}$") and test("[1-9a-f]")))
+  select(keys == ["ceremony_id","genesis_sha256","hosts","r1cs_sha256"])
+  | select(all(.ceremony_id,.genesis_sha256,.r1cs_sha256; type=="string" and test("^[0-9a-f]{64}$") and test("[1-9a-f]")))
+  | select(.hosts | type=="array" and length==4
+      and all(.[]; keys==["instance_id","zone_id"] and (.instance_id|test("^i-[0-9a-f]{17}$")) and (.zone_id|test("^[a-z0-9]+-az[1-9][0-9]*$")))
+      and (map(.instance_id)|unique|length)==4 and (map(.zone_id)|unique|length)>=3)
 ' "${CEREMONY_POLICY:?set CEREMONY_POLICY to the approved run policy}" > "$work/context/protocol/ceremony.json"
 if ! "$docker_only"; then
   sha256sum --check "$work/context/nitro-tools.sha256"

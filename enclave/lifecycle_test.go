@@ -1096,4 +1096,4 @@ func TestOneShotProcessExitStatus(t *testing.T) {
 	})
 }
 
-func (*lifecycleMockBackend) ChainPolicy() (*protocol.Ceremony, string) { return nil, "" }
+func (*lifecycleMockBackend) ChainPolicy() (*protocol.Ceremony, string, string) { return nil, "", "" }
