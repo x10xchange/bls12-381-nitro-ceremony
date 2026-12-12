@@ -6,3 +6,8 @@ kzg-transcript/image-pin.json -text
 coordinator/testdata/kzg-rehearsal/lock.json -text
 kzg-transcript/lock.json.tsr -text
 kzg-transcript/ceremony-policy.json -text
+kzg-transcript/plonk.scs filter=lfs diff=lfs merge=lfs -text
+kzg-transcript/release/*.bin filter=lfs diff=lfs merge=lfs -text
+kzg-transcript/release/pk.bin.part-* filter=lfs diff=lfs merge=lfs -text
+kzg-transcript/release/PlonkVerifier.sol -text
+kzg-transcript/release/release.json -text
