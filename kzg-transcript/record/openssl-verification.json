@@ -1,0 +1,30 @@
+{
+  "aws_root_and_openssl_cose_verified": true,
+  "subject": "i-029edc30823e9b608-enc01a269f7e68dec4e",
+  "measurements": {
+    "PCR0": "ef826a0905f2c849bed80eca0732c066008bc2635f0918143cc751c758aaa3e94915dda15372c35ea586481a54eb0c28",
+    "PCR1": "4b4d5b3661b3efc12920900c80e126e4ce783c522de6c02a2a5bf7af3a2b9327b86776f188e4be1c1c404a129dbda493",
+    "PCR2": "07372b8ec2073dc1970eb18299bcd23a9654138a91dae56323aebbb69358c99751a6e1d6db312932a3306d8cb1dba1aa",
+    "PCR4": "829338e93f5ad686860ebd6e3407b50d4ac2e3740a3054889d7d131497106c6a7404f053809e5e60b1abbf1b44bfabd3"
+  },
+  "nonce_matches_receipt": true,
+  "claims": {
+    "step": 1,
+    "ceremony_id": "7e90bde1d99271de1034c1d6f8c661e243e16b99a2eb309ad717ea75b7aeaeb0",
+    "protocol": "x10-bls12381-kzg-nitro-v2",
+    "phase": "kzg",
+    "input_sha256": "e55238946be5f96453430210e724567437f7d4b7075fe538e0d5cedcf6f4ee18",
+    "output_sha256": "922b1986a7377d4b5fd91a75386049f27df7360d0b1b2d1d96fc5d027340da4f",
+    "extra_entropy_sha256": "9adb5745db896a2f91268af69f3349d4d3b892946daef482a5c01b8ae347ee67",
+    "nsm_hardware_rng": true
+  },
+  "attestation_sha256": "ae7d8a6d7d40b2c310fc8de6dc6a3e0677b16ec10e4d2b40d1ea432fc87ff773",
+  "instance": "i-029edc30823e9b608",
+  "started_ms": 1797074183729,
+  "signed_ms": 1797074986740,
+  "finished_ms": 1797075778611,
+  "launch_to_attestation_s": 803.011,
+  "attestation_to_exit_s": 791.871,
+  "elapsed_s": 1594.882,
+  "empty_enclave_list": true
+}

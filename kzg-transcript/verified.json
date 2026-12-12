@@ -1,0 +1,29 @@
+{
+  "attestation_sha256": "ae7d8a6d7d40b2c310fc8de6dc6a3e0677b16ec10e4d2b40d1ea432fc87ff773",
+  "image_commit": "ed9d8ec8dc8fdd4697c4e4e963e4d9476b528b35",
+  "image_commit_verified": true,
+  "kzg_math_verified": false,
+  "lock_sha256": "16c1bee38b9fec8fd8d50110df9187e34c30b4ed22dac4262a91d095249681d8",
+  "lock_timestamp_verified": true,
+  "locked_round": 34758408,
+  "module_id": "i-029edc30823e9b608-enc01a269f7e68dec4e",
+  "nitro_attestation_verified": true,
+  "nonce_hex": "6b07bf0f999520cfc8e2f496535e6ca3b2422c3bdc1c5cc42a47fe9d84a53c81",
+  "parent_instance_id": "i-029edc30823e9b608",
+  "pcr0": "ef826a0905f2c849bed80eca0732c066008bc2635f0918143cc751c758aaa3e94915dda15372c35ea586481a54eb0c28",
+  "pcr4": "829338e93f5ad686860ebd6e3407b50d4ac2e3740a3054889d7d131497106c6a7404f053809e5e60b1abbf1b44bfabd3",
+  "release_verified": false,
+  "signed_at": "2026-12-12T11:29:46.74Z",
+  "signed_user_data": {
+    "step": 1,
+    "ceremony_id": "7e90bde1d99271de1034c1d6f8c661e243e16b99a2eb309ad717ea75b7aeaeb0",
+    "protocol": "x10-bls12381-kzg-nitro-v2",
+    "phase": "kzg",
+    "input_sha256": "e55238946be5f96453430210e724567437f7d4b7075fe538e0d5cedcf6f4ee18",
+    "output_sha256": "922b1986a7377d4b5fd91a75386049f27df7360d0b1b2d1d96fc5d027340da4f",
+    "extra_entropy_sha256": "9adb5745db896a2f91268af69f3349d4d3b892946daef482a5c01b8ae347ee67",
+    "nsm_hardware_rng": true
+  },
+  "state_files_verified": true,
+  "timestamp_utc": "2026-12-12T11:49:08Z"
+}

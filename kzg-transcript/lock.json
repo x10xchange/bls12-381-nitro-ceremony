@@ -1,0 +1,23 @@
+{
+  "policy": {
+    "hosts": [
+      {
+        "instance_id": "i-029edc30823e9b608",
+        "zone_id": "use1-az1"
+      }
+    ],
+    "ceremony_id": "7e90bde1d99271de1034c1d6f8c661e243e16b99a2eb309ad717ea75b7aeaeb0",
+    "genesis_sha256": "e55238946be5f96453430210e724567437f7d4b7075fe538e0d5cedcf6f4ee18",
+    "scheme": "x10-bls12381-kzg-nitro-v2"
+  },
+  "pcr0": "ef826a0905f2c849bed80eca0732c066008bc2635f0918143cc751c758aaa3e94915dda15372c35ea586481a54eb0c28",
+  "state_sha256": [
+    "e55238946be5f96453430210e724567437f7d4b7075fe538e0d5cedcf6f4ee18",
+    "922b1986a7377d4b5fd91a75386049f27df7360d0b1b2d1d96fc5d027340da4f"
+  ],
+  "attestation_sha256": [
+    "ae7d8a6d7d40b2c310fc8de6dc6a3e0677b16ec10e4d2b40d1ea432fc87ff773"
+  ],
+  "drand_chain_hash": "52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971",
+  "round": 34758408
+}

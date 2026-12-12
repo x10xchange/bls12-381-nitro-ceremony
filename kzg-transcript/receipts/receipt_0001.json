@@ -1,0 +1,16 @@
+{
+  "timestamp_utc": "2026-12-12T11:42:58Z",
+  "mode": "nitro-enclave",
+  "phase": "kzg",
+  "contributor_label": "x10-kzg-production",
+  "input_path": "work/states/kzg_0000.bin",
+  "input_sha256": "e55238946be5f96453430210e724567437f7d4b7075fe538e0d5cedcf6f4ee18",
+  "output_path": "work/states/kzg_0001.bin",
+  "output_sha256": "922b1986a7377d4b5fd91a75386049f27df7360d0b1b2d1d96fc5d027340da4f",
+  "output_bytes": 1610613112,
+  "nonce_hex": "6b07bf0f999520cfc8e2f496535e6ca3b2422c3bdc1c5cc42a47fe9d84a53c81",
+  "attestation_path": "work/docs/attestation_0001.cbor",
+  "attestation_sha256": "ae7d8a6d7d40b2c310fc8de6dc6a3e0677b16ec10e4d2b40d1ea432fc87ff773",
+  "user_data_b64": "eyJzdGVwIjoxLCJjZXJlbW9ueV9pZCI6IjdlOTBiZGUxZDk5MjcxZGUxMDM0YzFkNmY4YzY2MWUyNDNlMTZiOTlhMmViMzA5YWQ3MTdlYTc1YjdhZWFlYjAiLCJwcm90b2NvbCI6IngxMC1ibHMxMjM4MS1remctbml0cm8tdjIiLCJwaGFzZSI6Imt6ZyIsImlucHV0X3NoYTI1NiI6ImU1NTIzODk0NmJlNWY5NjQ1MzQzMDIxMGU3MjQ1Njc0MzdmN2Q0YjcwNzVmZTUzOGUwZDVjZWRjZjZmNGVlMTgiLCJvdXRwdXRfc2hhMjU2IjoiOTIyYjE5ODZhNzM3N2Q0YjVmZDkxYTc1Mzg2MDQ5ZjI3ZGY3MzYwZDBiMWIyZDFkOTZmYzVkMDI3MzQwZGE0ZiIsImV4dHJhX2VudHJvcHlfc2hhMjU2IjoiOWFkYjU3NDVkYjg5NmEyZjkxMjY4YWY2OWYzMzQ5ZDRkM2I4OTI5NDZkYWVmNDgyYTVjMDFiOGFlMzQ3ZWU2NyIsIm5zbV9oYXJkd2FyZV9ybmciOnRydWV9",
+  "transition_verified": true
+}
