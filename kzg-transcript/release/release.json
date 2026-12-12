@@ -1,0 +1,17 @@
+{
+  "lock_sha256": "16c1bee38b9fec8fd8d50110df9187e34c30b4ed22dac4262a91d095249681d8",
+  "challenge_19_sha256": "7f311127652a83e3499e7d5e6c9a3dd78f6cb4bd27ea9ce8c1af3818a97adc8f",
+  "plonk_scs_sha256": "926c1aae1f801b9addf31ab59919f4743d0f111377d584afcdf0943b265ba921",
+  "quicknet_round": 34758408,
+  "signature": "b2ba514b774523edd5803378e02fac38e4fab2b17e3ed0a54a2b0f21f3ae21ed4d10a8925bff60a1b3e3cc0246bd21ec",
+  "randomness": "2e2571eb36cef552448630f705eebaa4d07af3c5153cfda93d852d91a8189ce2",
+  "domain": 33554432,
+  "vk_selector": "0xed30486a",
+  "sha256": {
+    "PlonkVerifier.sol": "96cde9be20d45651cc187f57bc578044e91306f7fd602caa02e8539dc2355516",
+    "canonical.bin": "755934dc72971ed9a04413a10dc03825a5390bab2447cdb5f15881d5687daffe",
+    "lagrange.bin": "c0fb215685d92d4faa20392017323af16f6861f3b36a2886b3440152e57c8156",
+    "pk.bin": "e39332bca54b035d9c65d86c8cb8f460fc40e1717b1184ba3f81f44ceda97b68",
+    "vk.bin": "ed30486ae810867355b503e318d22fcc743dcdb022f66cf9699b6b276e470729"
+  }
+}
