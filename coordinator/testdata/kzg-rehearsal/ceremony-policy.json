@@ -1,0 +1,11 @@
+{
+  "ceremony_id": "cefc22da990f70bf36b136dc4a7d9d3c12aad4143cd06817998d46b0dcd9ced5",
+  "genesis_sha256": "e55238946be5f96453430210e724567437f7d4b7075fe538e0d5cedcf6f4ee18",
+  "hosts": [
+    {
+      "instance_id": "i-08da6b71679b02b9a",
+      "zone_id": "use1-az1"
+    }
+  ],
+  "scheme": "x10-bls12381-kzg-nitro-v2"
+}

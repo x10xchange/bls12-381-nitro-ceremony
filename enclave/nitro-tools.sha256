@@ -1,0 +1,7 @@
+981a5983326974d7af10136eda9b696f6bf0135727c0299dfffc0fb7487d2cb8  /usr/bin/nitro-cli
+210eda749c1308eb60671a579d24db5e8a3477cb7a247cf313c286b09fe2d857  /usr/share/nitro_enclaves/blobs/bzImage
+9378dea490ed6c698c3d23b346ed08e49dae52d74a59cee2673b8a7b1951fc5b  /usr/share/nitro_enclaves/blobs/bzImage.config
+10d7d9dd205d4596d45997d17434f26207525f129d171a51f9859b1af9f4a07a  /usr/share/nitro_enclaves/blobs/cmdline
+c4acb866e8925c171b43517f3a88a6989f5a2da3a6d3e6594f75bedc6d116a27  /usr/share/nitro_enclaves/blobs/init
+e57bb1779b348da7eae118a8e0a034d2aa4c28205c07db07dea8285ff206bb69  /usr/share/nitro_enclaves/blobs/linuxkit
+6bd2b09422c2f2f58c6ecf1cfd55216bea9b99a6d591261a9eca40027291316b  /usr/share/nitro_enclaves/blobs/nsm.ko

@@ -1,0 +1,14 @@
+out/
+enclave/out/
+terraform/.terraform/
+terraform/*.tfstate
+terraform/*.tfstate.*
+terraform/*.tfvars
+*.eif
+*.bin
+*.cbor
+__pycache__/
+*.pyc
+!coordinator/testdata/kzg-rehearsal/docs/attestation_0001.cbor
+!kzg-transcript/docs/attestation_0001.cbor
+!kzg-transcript/states/kzg_000[01].bin

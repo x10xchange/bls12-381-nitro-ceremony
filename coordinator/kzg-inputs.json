@@ -1,0 +1,23 @@
+{
+  "scheme": "x10-bls12381-kzg-nitro-v2",
+  "source": "Filecoin challenge_19",
+  "source_sha256": "7f311127652a83e3499e7d5e6c9a3dd78f6cb4bd27ea9ce8c1af3818a97adc8f",
+  "source_blake2b_512": "5a26015ba27d8164152407da8f9b87e47593f17ae4c260e467bac2ba9dda6f66c15fa352487604d1350ef33a3bfedb0d99e37b619161e27545017366274df76b",
+  "source_bytes": 77309411488,
+  "canonical_g1_count": 33554435,
+  "lagrange_g1_count": 33554432,
+  "g2_count": 2,
+  "genesis_sha256": "e55238946be5f96453430210e724567437f7d4b7075fe538e0d5cedcf6f4ee18",
+  "state_bytes": 1610613112,
+  "quicknet_chain_hash": "52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971",
+  "sp1": {
+    "exporter_submodule": "399488b53cec6e6455feec5528641dfaa4f53ed7",
+    "constraints_json_sha256": "a6c6610fd1a196650a537c6c1c076ec8302f0393908b9e402135b92c4e843c15",
+    "scs_sha256": "926c1aae1f801b9addf31ab59919f4743d0f111377d584afcdf0943b265ba921",
+    "scs_bytes": 491189718,
+    "gates": 27324730,
+    "domain": 33554432,
+    "public_inputs": ["VkeyHash", "CommittedValuesDigest", "ExitCode", "VkRoot", "ProofNonce"],
+    "commitment_indexes": [25057019]
+  }
+}

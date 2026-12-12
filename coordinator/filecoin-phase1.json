@@ -1,0 +1,16 @@
+{
+  "source": "Filecoin challenge_19",
+  "source_domain_size": 134217728,
+  "source_bytes": 77309411488,
+  "source_blake2b_512": "5a26015ba27d8164152407da8f9b87e47593f17ae4c260e467bac2ba9dda6f66c15fa352487604d1350ef33a3bfedb0d99e37b619161e27545017366274df76b",
+  "source_sha256": "7f311127652a83e3499e7d5e6c9a3dd78f6cb4bd27ea9ce8c1af3818a97adc8f",
+  "source_ipfs_cid": "QmaPEHMKooHQLQ85HWbT2Lb9xDjojxadYavL6ggCxZyATY",
+  "signed_attestation": "https://github.com/arielgabizon/perpetualpowersoftau/tree/b6c79904b0e8d535df6410027bc7ed7daf9f441b/0018_GolemFactory_response",
+  "mirror": "https://srs.availproject.org/challenge_19",
+  "importer_revision": "5a21bf4f06a584140356ffdbdf394e36a02282ac",
+  "serialization": "gnark v0.16.5 BLS12-381 mpcsetup.SrsCommons.WriteTo",
+  "go_version": "1.26.8",
+  "domain_size": 16777216,
+  "srs_bytes": 4831838120,
+  "srs_sha256": "778d5b2bc35f75549f9bb9e28e364012662431492dac1de4fc60e27fce23e716"
+}

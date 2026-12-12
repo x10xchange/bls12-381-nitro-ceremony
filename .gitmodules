@@ -1,0 +1,3 @@
+[submodule "sp1"]
+	path = sp1
+	url = https://github.com/x10xchange/sp1.git
