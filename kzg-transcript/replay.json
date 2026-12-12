@@ -1,0 +1,32 @@
+{
+  "scheme": "x10-bls12381-kzg-nitro-v2",
+  "verification": "verify-kzg",
+  "result": "pass",
+  "replay_scope": "Full deterministic release reproduction with randomized mathematical checks. Separate clean GitHub and Git LFS restore, fresh coordinator build, same operator, same workstation and local challenge_19, same gnark implementation.",
+  "image_commit": "ed9d8ec8dc8fdd4697c4e4e963e4d9476b528b35",
+  "run_plan_commit": "697b9c072a19b7b6f690b01a623cb37e014c0b75",
+  "lock_commit": "fa43feb6a68e480a7e70aa53faae4d7eefb438fb",
+  "states_commit": "932c571752b5716def0b8f3195245af569a24450",
+  "release_commit": "3bc03901aa7416b3286e0ac8f2b1f2f0e60677c4",
+  "lock_sha256": "16c1bee38b9fec8fd8d50110df9187e34c30b4ed22dac4262a91d095249681d8",
+  "release_sha256": "d31f9a4547538c354ed835308de34b5cc90551f7d382d051ef8d707a879c13a1",
+  "sha256": {
+    "PlonkVerifier.sol": "96cde9be20d45651cc187f57bc578044e91306f7fd602caa02e8539dc2355516",
+    "canonical.bin": "755934dc72971ed9a04413a10dc03825a5390bab2447cdb5f15881d5687daffe",
+    "lagrange.bin": "c0fb215685d92d4faa20392017323af16f6861f3b36a2886b3440152e57c8156",
+    "pk.bin": "e39332bca54b035d9c65d86c8cb8f460fc40e1717b1184ba3f81f44ceda97b68",
+    "vk.bin": "ed30486ae810867355b503e318d22fcc743dcdb022f66cf9699b6b276e470729"
+  },
+  "quicknet_round": 34758408,
+  "attestation_sha256": "ae7d8a6d7d40b2c310fc8de6dc6a3e0677b16ec10e4d2b40d1ea432fc87ff773",
+  "signed_at": "2026-12-12T11:29:46.74Z",
+  "timestamp_utc": "2026-12-12T11:49:08Z",
+  "beacon_utc": "2026-12-12T12:29:48+00:00",
+  "replay_started_utc": "Sat Dec 12 04:12:34 PM UTC 2026",
+  "replay_finished_utc": "Sat Dec 12 05:01:48 PM UTC 2026",
+  "unverified": [
+    "Independent operator replay",
+    "Secret erasure",
+    "Aggregate proof and settlement deployment"
+  ]
+}
