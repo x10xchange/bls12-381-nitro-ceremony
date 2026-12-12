@@ -1,0 +1,18 @@
+{
+  "binary_sha256": "b2f5983e8dc78d8dd316996930868f866d96f01368eb354dc84f20d2054905a0",
+  "pcr0": "ef826a0905f2c849bed80eca0732c066008bc2635f0918143cc751c758aaa3e94915dda15372c35ea586481a54eb0c28",
+  "pcr1": "4b4d5b3661b3efc12920900c80e126e4ce783c522de6c02a2a5bf7af3a2b9327b86776f188e4be1c1c404a129dbda493",
+  "pcr2": "07372b8ec2073dc1970eb18299bcd23a9654138a91dae56323aebbb69358c99751a6e1d6db312932a3306d8cb1dba1aa",
+  "policy": {
+    "ceremony_id": "7e90bde1d99271de1034c1d6f8c661e243e16b99a2eb309ad717ea75b7aeaeb0",
+    "genesis_sha256": "e55238946be5f96453430210e724567437f7d4b7075fe538e0d5cedcf6f4ee18",
+    "hosts": [
+      {
+        "instance_id": "i-029edc30823e9b608",
+        "zone_id": "use1-az1"
+      }
+    ],
+    "scheme": "x10-bls12381-kzg-nitro-v2"
+  },
+  "source_revision": "1de02f5a7e5b3f406da6f92cd7ab77af1b9bde78"
+}

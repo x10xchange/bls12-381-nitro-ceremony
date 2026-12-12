@@ -1,0 +1,20 @@
+{
+  "ami_id": "ami-03131b864b200af53",
+  "architecture": "linux/amd64",
+  "docker": "25.0.18",
+  "docker_buildx": "0.12.2-m.2",
+  "go": "go1.26.11",
+  "measured_sections_sha256": {
+    "application_ramdisk": "4ee3a2dd0286affaeed5b5de465a6dc748211fc4ba3b248d14bb75cee5a9c14d",
+    "bootstrap_ramdisk": "224a62e8d0b4ab1c68edd9acc2ca1387260b706f4650b18311a65f3b4d56932c",
+    "cmdline": "10e182738c73d88854c480aa22032474cfc9e82443d39ce92bf5fa1684fee68d",
+    "kernel": "210eda749c1308eb60671a579d24db5e8a3477cb7a247cf313c286b09fe2d857"
+  },
+  "nitro_cli": "1.5.3",
+  "sha256": {
+    "ceremony-enclave.eif": "5029138af9a41fdfe77f5ff44036f42f6368982d6f0a1c4458ea3cd46acee0b0",
+    "eif-measurements.json": "d46df134e514e28db8babe6982acce59d7d2de4164eeee14a93f31729f61e12a",
+    "enclave-contributor.amd64": "b2f5983e8dc78d8dd316996930868f866d96f01368eb354dc84f20d2054905a0",
+    "image-pin.json": "4ebb8af566e126fc4aa3930e155134ccc9c6a2a71134823df8a779496a2ebba5"
+  }
+}
