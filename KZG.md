@@ -28,12 +28,12 @@ python3 scripts/check-kzg-genesis.py "$work/challenge_19" "$work/states/kzg_0000
 
 Source provenance and retrieval are in the [Filecoin record](coordinator/filecoin-phase1.json) and [signed Golem attestation](https://github.com/arielgabizon/perpetualpowersoftau/tree/b6c79904b0e8d535df6410027bc7ed7daf9f441b/0018_GolemFactory_response). The CLI hashes every byte with BLAKE2b-512 and SHA-256 while copying the selected ranges from that same stream. It checks the generators, subgroup membership and power relations. The Python 3.11+ tool independently reconstructs the compressed encoding from those ranges. Run both on separately obtained copies before approving genesis.
 
-Use Go 1.26.8, the pinned SP1 submodule and the [existing wrap and native library build](README.md). After generating `wrapped/constraints.json` and `wrapped/witness.json`, set `lib` to the directory holding `libsp1_recursion_gnark_ffi.so` and `wrapped` to that input directory.
+Use the [CPU rebuild prerequisites](README.md#reproduce-the-released-circuit) and a full history including the original release. For a read-only replay of the archived production release, use the [verification helper](README.md#verify-the-archive-or-replay-the-full-release) and skip the provisioning and contribution steps below.
 
 ```bash
 git submodule update --init -- sp1
-CGO_ENABLED=1 CGO_LDFLAGS="-L$lib -lsp1_recursion_gnark_ffi -Wl,-rpath,$lib" \
-  go -C sp1-r1cs run -mod=readonly . --plonk --witness-dir "$wrapped" --out "$work/plonk.scs"
+scripts/reproduce-plonk-circuit.sh "$work/rebuilt"
+cp "$work/rebuilt/plonk.scs" "$work/plonk.scs"
 ```
 
 The exporter selects gnark's sparse builder and clears `GROTH16`. Require independent reproduction of the pinned circuit SHA-256. The KZG update itself is universal. The release commands separately require the exact SP1 circuit with five public inputs and one commitment.
