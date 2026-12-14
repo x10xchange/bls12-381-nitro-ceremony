@@ -11,7 +11,9 @@
   "state_bytes": 1610613112,
   "quicknet_chain_hash": "52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971",
   "sp1": {
-    "exporter_submodule": "399488b53cec6e6455feec5528641dfaa4f53ed7",
+    "exporter_submodule": "6e362e9966ded20d4f02ebb55a57c283b90be04a",
+    "wrap_vk_sha256": "8023db1a697598a20116fc9b3fb28e83b57c43c3980620dabd20a08b9bd7d87d",
+    "original_exporter_submodule": "399488b53cec6e6455feec5528641dfaa4f53ed7",
     "constraints_json_sha256": "a6c6610fd1a196650a537c6c1c076ec8302f0393908b9e402135b92c4e843c15",
     "scs_sha256": "926c1aae1f801b9addf31ab59919f4743d0f111377d584afcdf0943b265ba921",
     "scs_bytes": 491189718,
