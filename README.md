@@ -41,6 +41,22 @@ scripts/verify-plonk-release.sh "$out" /path/to/challenge_19
 
 Full replay authenticates the Filecoin input, checks the update and drand round, and derives both KZG bases, both keys and Solidity for comparison. It uses scratch space under the output directory. Neither command makes a contribution or writes to the transcript. Image reproduction and the limits of attestation are covered in [KZG-VERIFY.md](KZG-VERIFY.md).
 
+## Verify a GitHub replay
+
+Run [Verify production PLONK release](.github/workflows/verify-production-release.yml) manually on `main`. Both jobs use `ubuntu-latest-8-cores`. While the repositories are private, configure the existing GitHub App via `APP_ID` and `APP_PEM` with read access to `x10xchange/sp1`. The first job restores the pinned transcript via Git LFS, rebuilds the circuit, downloads all of `challenge_19` and runs the full verification above. Allow several hours. The second job signs the successful report on a fresh runner.
+
+Download the `production-verification-<attempt>` artifact and keep both files together. Obtain the full workflow commit from the reviewed merge on `main` independently of the report. From the extracted directory, verify the signature and the workflow identity with GitHub CLI.
+
+```bash
+repo=x10xchange/bls12-381-nitro-ceremony
+gh attestation verify verification.json --bundle verification.sigstore.json \
+  --repo "$repo" --deny-self-hosted-runners \
+  --signer-workflow "$repo/.github/workflows/verify-production-release.yml" \
+  --source-ref refs/heads/main --source-digest "${WORKFLOW_COMMIT:?}" --signer-digest "$WORKFLOW_COMMIT"
+```
+
+Require `kzg_math_verified` and `release_verified` to be true. Compare the input, lock and release records with the independently pinned versions, including the circuit, proving key, verification key and Solidity digests. The signature identifies the GitHub workflow that ran the replay. The replay uses this organization's code and the same gnark implementation. It cannot establish secret erasure or circuit soundness.
+
 ## Host bootstrap
 
 Check `cloud-init status --wait`, the completion message in `/var/log/bls-ceremony-bootstrap.log`, and `systemctl is-active docker nitro-enclaves-allocator`. Confirm the pinned Nitro CLI and tools, allocator configuration and an empty `nitro-cli describe-enclaves` response.
