@@ -103,18 +103,11 @@ jobs:
       - name: Fetch the complete Filecoin challenge_19
         shell: bash
         run: |
-          # verify-kzg checks SHA-256 and BLAKE2b-512 over the entire download.
-          url=$(jq -er .mirror coordinator/filecoin-phase1.json)
-          bytes=$(jq -er .source_bytes coordinator/kzg-inputs.json)
-          file="$RUNNER_TEMP/challenge_19"
           df -h "$RUNNER_TEMP"
-          for attempt in {1..5}; do
-            echo "Downloading or resuming Filecoin accumulator (attempt $attempt)"
-            curl --fail --location --proto '=https' --silent --show-error --connect-timeout 30 \
-              --speed-limit 1024 --speed-time 120 --continue-at - --output "$file" "$url" && break
-            sleep 10
-          done
-          test "$(stat -c %s "$file")" = "$bytes"
+          # The checkout is the historical REPRODUCTION. Take only the downloader
+          # from this workflow's commit, keeping the inputs and verifier pinned.
+          git show "$GITHUB_SHA:.github/scripts/fetch_challenge.py" > "$RUNNER_TEMP/fetch_challenge.py"
+          python3 -u "$RUNNER_TEMP/fetch_challenge.py" "$RUNNER_TEMP/challenge_19"
 
       - name: Replay KZG and reproduce both bases, keys and Solidity
         id: verify
